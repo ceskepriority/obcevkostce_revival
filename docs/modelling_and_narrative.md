@@ -58,55 +58,46 @@ from one window, score the next non-overlapping window by Poisson deviance (wind
 **Apply:** `goose -dir migrations postgres "<owner>" up`, then `uv run python -m ingest model run`.
 The web app works without it (no model → no estimate view, text without comparisons).
 
-## 2. Generated text — `web/narrative/`
+## 2. Generated article — `web/narrative/`
 
-**Facts, not prose.** A theme computes candidate facts. Each one has its numbers, a slot in
-the story, and a score:
+**The template is the article in `spec.md` ("Narativy / Demografie").** Four fixed paragraphs: population,
+drivers, age, dependency index. Each bracketed fact of the template is one func in `demografie.go`
+that returns a sentence, the numbers behind it, and (for comparisons) one `Cmp` per comparison territory.
 
-```
-total = policy weight × (deviation + change) × reliability
-```
+**Comparisons** use every group of the user's selection (individual obce are left out of the text).
+If the selection has no group, ČR is added, so there is always at least one. Each `Cmp` has a verdict
+from a test, and `Phrase` names all of them, differences first and the strongest first:
+"výrazně vyšší než v ČR, vyšší než v ORP a srovnatelná s podobně velkými obcemi".
+- Rates (births, deaths, net migration): the obec's modelled rate against the group's observed rate
+  over the same 3 years. Different if P > 90 %, "výrazně" if > 97.5 %. Without a model run, a Poisson
+  approximation of the observed rate is used instead.
+- Stocks (age shares, average age, dependency index): exact counts, but a small obec's shares wobble.
+  Different only if the gap is above 2 standard errors (binomial; ≈ 22 years / √N for average age) and
+  at least 1 p.p. / 1 year / 2 points. "Výrazně" from 5 p.p. / 3 years / 8 points.
+- Long-term trend: same or opposite direction (±2 % counts as stable) → "odpovídá vývoji … ale ne …".
 
-`Compose` keeps the best fact(s) per slot in a fixed order: state → change → driver → comparison
-→ age → caveats. Below a threshold a fact is dropped. If no comparison fact survives, a "typical"
-sentence says so rather than inflating a small difference.
+**Czech.** Gendered past tense and locatives by obec type ("Ve městě …", "V obci …", "V Praze"),
+plural forms, "roku/bodu" after decimals. Groups are named by role ("v ORP", "v kraji",
+"v podobně velkých obcích", "v ČR"); the line above the text maps roles to full names. A second group of the
+same type is named by its label.
 
-**Demography facts** (`demografie.go`):
-- population now vs 2000 and vs the comparison group
-- the last 10 years (streaks)
-- births / deaths / migration over 10 years and which dominated
-- modelled birth, death and net-migration rates vs the group. Stated only if P(different) > 0.9:
-  "spíše" > 0.9, "zřetelně" > 0.975.
-- rank within the size band (top or bottom decile, on modelled rates)
-- seniors vs children (crossover year, shares vs 2000 and vs the group)
-- caveats: small obec, the 2021 census rebasing, the 2022 refugee registrations (only when the data
-  show the jump)
+**Deviations from the spec text.**
+- "úhrnná porodnost" is the total fertility rate, which we don't have. The text says "porodnost
+  (živě narození na 1 000 obyvatel)".
+- "saldo zemřelých a živě narozených" is reordered to read naturally.
+- The rank uses the first region of the selection (ORP for small obce, kraj from 5 000).
 
-**Choices:**
-- **Deterministic.** Every number comes from the same data as the charts; no LLM.
-- **The text follows the user's selection.** It compares with the first group in the selection.
-- **Comparisons and ranks use modelled rates; stocks (age shares) use exact counts.**
-- **Czech** via small helpers: plural forms, gendered past tense by obec type ("Obec … měla",
-  "Město … mělo"). Group names are never declined; they go in parentheses.
-- **Neutral verbs only.** Policy weights are editorial: births/children 1.2, seniors 1.1,
-  migration 1.0, deaths 0.6. They live in `measures` and `ageFacts`; publish them on a
-  methodology page eventually.
+**Review.** "Zobrazit všechna fakta" lists every fact with its numbers and each comparison with the test
+that decided it.
 
-**UI.**
-- A "Shrnutí" box above the charts. Each sentence has an eye button that opens its chart in
-  place (drawn on first open). A fact can point to a dashboard chart or bring its own: the
-  comparison facts get a bar chart with the obec's estimate, observed rate and group.
-- "Zkopírovat text" copies the text plus source and URL. "Jak to měříme" shows only the
-  explanations the text used.
-- A switch "skutečné hodnoty | odhad modelem" (`?pohled=odhad`) swaps the two rate-comparison
-  charts for versions where obce show the estimate, plus the obec's observed line. Intervals are
-  in the table and CSV.
+**Flow.**
+- Choosing an obec opens `/obec/{id}`, which redirects to the Demografie dashboard with the default
+  comparison: SO ORP (< 5 000 inhabitants) or kraj (≥ 5 000), podobně velké obce, ČR.
+- "Změnit srovnání" opens the existing picker, which returns to the dashboard.
 
-**Extending (not done, by design not blocked):**
-- A new theme is a new `narrative/<theme>.go` returning `[]Fact`. Slots, scoring, Compose and
-  rendering are shared.
-- Fact charts are ordinary `dash.Chart`s served from the same `data/` endpoint.
-- Golden-file tests on a fixed panel of obce are the next step once the wording settles.
+**Known artefact.** The size bands are defined by today's population. A band's trend since 2000 is
+therefore inflated: obce that grew into the band count as its growth (e.g. "podobně velké obce +17 %").
+A fix is to define bands per year; until then the trend comparison with the band should be read loosely.
 
 ## Not done / known gaps
 

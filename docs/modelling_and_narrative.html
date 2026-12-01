@@ -61,7 +61,7 @@ footer { margin-top: 64px; padding-top: 10px; border-top: 4px double var(--fg); 
 <header class="mast">Obce v kostce <span>větev dev · demografie · 1. 12. 2026</span></header>
 
 <h1>Modelled rates and a generated summary</h1>
-<p class="lede">Small obce now get a <mark>trend estimate that doesn't swing with a few families</mark>, and every dashboard opens with a few sentences built from the same numbers as the charts, each with an eye button that shows its chart.</p>
+<p class="lede">Small obce now get a <mark>trend estimate that doesn't swing with a few families</mark>, and every dashboard opens with the <code>spec.md</code> article filled in from the same numbers as the charts, each sentence with an eye button that shows its chart.</p>
 <p class="muted">Scope: the existing Demografie dashboard only. Agent-facing detail: <code>docs/modelling_and_narrative.md</code>.</p>
 
 <h2>1 · The model</h2>
@@ -94,32 +94,30 @@ footer { margin-top: 64px; padding-top: 10px; border-top: 4px double var(--fg); 
 
 <div class="callout"><b>To switch it on locally:</b> apply <code>migrations/00011_modelled_rates.sql</code> with goose as the owner, then run <code>uv run python -m ingest model run</code>. Until then the app works as before: no estimate view, and the text skips comparisons.</div>
 
-<h2>2 · The text</h2>
-<p>Each theme produces candidate <b>facts</b>. Every fact carries its numbers, its slot in the story and a score:</p>
-<pre>score = policy weight × (deviation from comparable obce + size of change) × reliability</pre>
-<p>The best fact in each slot is kept, in a fixed order: <b>state → change → driver → comparison → age structure → caveats</b>. Weak facts are dropped. When no comparison is notable, the text says the obec is typical instead of inflating a small difference.</p>
+<h2>2 · The article</h2>
+<p>The text is now the article from <code>spec.md</code>, filled in for each obec. It has four fixed paragraphs: population, what drives it, age, and the dependency index. Every bracketed fact in the template is a small function that returns its sentence and the numbers behind it.</p>
 
-<figure><img src="img/summary_eye.png" alt="Summary box for Radešínská Svratka with eye buttons; the first eye has opened the population comparison chart under the paragraph"><figcaption>Radešínská Svratka, 616 inhabitants. The eye after a sentence opens its chart in place.</figcaption></figure>
+<figure><img src="img/article.png" alt="Generated article for Radešínská Svratka in four paragraphs, with eye buttons after each sentence and a line naming the comparison groups"><figcaption>Radešínská Svratka with the default comparison: its ORP, podobně velké obce and ČR.</figcaption></figure>
 
 <div class="decisions">
-  <div class="decision"><b>Deterministic</b><span>No LLM. Every number comes from the same data as the charts.</span></div>
-  <div class="decision"><b>Follows the selection</b><span>The text compares with the first group the user picked.</span></div>
-  <div class="decision"><b>Model where it's noisy</b><span>Birth, death and migration comparisons and ranks use the estimates and are stated only when the difference is 90 % likely to be real. "Spíše" means over 90 %, "zřetelně" over 97.5 %. Age shares are exact counts and are used as they are.</span></div>
-  <div class="decision"><b>Czech without declension</b><span>Plurals and the gendered past tense by obec type ("Obec … měla", "Město … mělo"). Group names stay in parentheses, so they're never declined.</span></div>
-  <div class="decision"><b>Neutral, with editorial weights</b><span>Verbs only describe direction (roste, klesá, vyšší). What counts as important is editorial: children and births 1.2, seniors 1.1, migration 1.0, deaths 0.6. These weights should eventually be published on a methodology page.</span></div>
-  <div class="decision"><b>Facts bring their charts</b><span>A fact points to a dashboard chart or builds its own. Comparison facts get a bar chart with the estimate, the observed rate and the group.</span></div>
+  <div class="decision"><b>Every comparison, combined</b><span>Each comparison sentence names every group in the selection, differences first and the strongest first: "vyšší než v ČR i v podobně velkých obcích a srovnatelná s ORP". If the user removes every group, ČR is added, so there is always at least one comparison. Individual obce in the selection stay out of the text.</span></div>
+  <div class="decision"><b>A test decides each verdict</b><span>Birth, death and migration rates use the modelled estimate: "vyšší" needs P &gt; 90 %, "výrazně" P &gt; 97,5 %. Age shares, average age and the dependency index are exact counts, but a 600-person village's shares wobble. They count as different only above two standard errors and a minimum gap (1 p.b., 1 year, 2 points).</span></div>
+  <div class="decision"><b>Named by role</b><span>The text says "v ORP", "v kraji", "v podobně velkých obcích", "v ČR", so group names never need declining. A line above the text maps each role to its full name.</span></div>
+  <div class="decision"><b>Where it departs from the spec</b><span>"Úhrnná porodnost" means total fertility, which we don't have, so the text says "porodnost (živě narození na 1 000 obyvatel)". The rank uses the first region in the selection.</span></div>
 </div>
 
-<figure><img src="img/fact_chart.png" alt="Bar chart: Žďár nad Sázavou estimated death rate 11.6 per mille, observed 11.7, SO ORP 10.3"><figcaption>The chart behind "Úmrtnost je zřetelně vyšší než ve srovnávací skupině" for Žďár nad Sázavou.</figcaption></figure>
+<figure><img src="img/fact_chart.png" alt="Bar chart opened from a sentence: the village's estimated birth rate next to the ORP, similar-size obce and ČR"><figcaption>The eye after the birth-rate sentence: the obec's estimate next to every comparison group.</figcaption></figure>
 
-<h3>Also on the page</h3>
+<h3>The review table</h3>
+<p>"Zobrazit všechna fakta" lists each fact with its numbers and every comparison with the test that decided it, e.g. "&gt; ČR (9,4 vs 7,8 ‰, P(vyšší) = 97 %)". It's for checking the wording against the data, not for readers.</p>
+
+<h3>New flow</h3>
 <ul class="tight">
-  <li><b>Zkopírovat text</b> copies the paragraph with its source and the page address.</li>
-  <li><b>Jak to měříme</b> lists only the explanations the text actually used.</li>
-  <li>The <b>skutečné hodnoty | odhad modelem</b> switch swaps the two rate-comparison charts. Obce then show the estimate next to their observed line, and the intervals are in the table and CSV.</li>
+  <li>Choosing an obec goes straight to its dashboard. The default comparison is the <b>ORP</b> under 5 000 inhabitants or the <b>kraj</b> from 5 000, plus <b>podobně velké obce</b> and <b>ČR</b>.</li>
+  <li><b>Změnit srovnání</b> opens the existing picker, which returns to the dashboard.</li>
 </ul>
 
-<figure><img src="img/estimate_view.png" alt="Net migration of 15 to 64 year olds: the village's estimate line is much calmer than its observed line, next to the ORP and kraj"><figcaption>Estimate view: Radešínská Svratka's observed line swings from −9 to +8 ‰; the estimate stays readable.</figcaption></figure>
+<div class="callout"><b>Known artefact:</b> size bands are defined by today's population, so a band's trend since 2000 is inflated. Obce that grew into the band count as its growth, e.g. "podobně velké obce +17 %". Defining bands per year fixes it.</div>
 
 <h2>Gaps</h2>
 <ul class="tight">

@@ -76,28 +76,19 @@ func ModelRows(ctx context.Context, db *pgxpool.Pool, run int, ids []int) (map[i
 	return out, rows.Err()
 }
 
-// PeerRates: one modelled series of the members of a group in the window ending
-// in `year` (e.g. every obec of the same size band), for ranks.
-func PeerRates(ctx context.Context, db *pgxpool.Pool, run int, groupID, indicator string, year int) (map[int]float64, error) {
-	rows, err := db.Query(ctx, `
-		SELECT m.municipality_id, m.rate
-		FROM modelled_rate m
-		JOIN series s USING (series_key)
-		JOIN municipality_group_member g ON g.municipality_id = m.municipality_id AND g.group_id = $2
-		WHERE m.model_run_id = $1 AND s.indicator_id = $3 AND s.breakdown = '{}'
-		  AND upper(m.period) = make_date($4 + 1, 1, 1)`, run, groupID, indicator, year)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[int]float64{}
-	for rows.Next() {
-		var id int
-		var v float32
-		if err := rows.Scan(&id, &v); err != nil {
-			return nil, err
-		}
-		out[id] = float64(v)
-	}
-	return out, rows.Err()
+// PopRank: the obec's rank by population (1 = largest) among the obce of a group,
+// and how many obce were ranked; both from the latest year of the data.
+func PopRank(ctx context.Context, db *pgxpool.Pool, groupID string, id int) (rank, n int, err error) {
+	err = db.QueryRow(ctx, `
+		WITH p AS (
+			SELECT c.municipality_id, c.value
+			FROM current_observation c JOIN series s USING (series_key)
+			WHERE s.series_id = 'czso.2406K' AND lower(c.period) = (
+				SELECT max(lower(c2.period)) FROM current_observation c2 JOIN series s2 USING (series_key)
+				WHERE s2.series_id = 'czso.2406K'))
+		SELECT count(*) FILTER (WHERE p.value > (SELECT value FROM p WHERE municipality_id = $2))::int + 1,
+		       count(*)::int
+		FROM p JOIN municipality_group_member g USING (municipality_id)
+		WHERE g.group_id = $1`, groupID, id).Scan(&rank, &n)
+	return
 }

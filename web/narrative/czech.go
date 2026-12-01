@@ -67,6 +67,9 @@ func Count(n float64, one, few, many string) string {
 // Subject is how a sentence names the obec, with the grammatical gender of its head noun.
 type Subject struct {
 	Name   string // "Obec Radešínská Svratka"
+	Short  string // "Obec", "Město", "Městys"
+	In     string // "V obci Radešínská Svratka", "Ve městě Nové Město na Moravě", "V Praze"
+	InBare string // "V obci", "Ve městě"
 	Gender byte   // 'f', 'n' or 'm'
 }
 
@@ -81,17 +84,29 @@ func (s Subject) Past(stem string) string {
 	return stem
 }
 
-// NewSubject: "Obec X" (f), "Město X" (n), "Městys X" (m) from the type label.
+var subjectForms = map[string]struct {
+	short, in string
+	gender    byte
+}{
+	"Obec":             {"Obec", "V obci", 'f'},
+	"Městys":           {"Městys", "V městysi", 'm'},
+	"Město":            {"Město", "Ve městě", 'n'},
+	"Statutární město": {"Město", "Ve statutárním městě", 'n'},
+	"Krajské město":    {"Město", "V krajském městě", 'n'},
+	"Hlavní město":     {"Město", "V hlavním městě", 'n'},
+}
+
+// NewSubject from the obec type label (as obce.Info.TypeLabel gives it) and name.
 func NewSubject(typeLabel, name string) Subject {
-	g := byte('f')
-	switch {
-	case strings.Contains(strings.ToLower(typeLabel), "město"):
-		g = 'n'
-	case strings.ToLower(typeLabel) == "městys":
-		g = 'm'
+	f, ok := subjectForms[typeLabel]
+	if !ok {
+		f = subjectForms["Obec"]
+		typeLabel = "Obec"
 	}
-	if strings.HasPrefix(name, typeLabel) {
-		return Subject{Name: name, Gender: g}
+	s := Subject{Name: typeLabel + " " + name, Short: f.short, In: f.in + " " + name,
+		InBare: map[byte]string{'f': "V obci", 'm': "V městysi", 'n': "Ve městě"}[f.gender], Gender: f.gender}
+	if name == "Praha" {
+		s.Name, s.In = "Hlavní město Praha", "V Praze"
 	}
-	return Subject{Name: typeLabel + " " + name, Gender: g}
+	return s
 }

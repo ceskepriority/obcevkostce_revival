@@ -1,174 +1,224 @@
-// Package narrative turns the numbers of a dashboard into a few sentences.
+// Package narrative turns the numbers of a dashboard into a short article.
 //
-// A theme computes candidate facts (each with the numbers it quotes, a score
-// and the slot of the story it can fill); Compose keeps the best fact per slot
-// and lays them out in slot order. Facts are deterministic: every number in the
-// text is computed from the same data the charts show, never written by a model.
-// This file is theme-agnostic; demografie.go holds the demography facts.
+// An article is a fixed sequence of paragraphs (the template in spec.md);
+// each sentence is a Fact computed from the same data as the charts. Facts
+// that compare the obec with other territories carry one Cmp per comparison
+// territory with a verdict from a statistical test, and the sentence names
+// all of them, grouped by verdict. Nothing is written by a language model.
+// This file is theme-agnostic; demografie.go holds the demography article.
 package narrative
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
 	"obcevkostce/web/dash"
 )
 
-// Slot is the place of a fact in the story; the text follows this order.
-type Slot int
+// Comparator is a territory the text compares with, and how Czech names it.
+type Comparator struct {
+	Label string // full name: "SO ORP Nové Město na Moravě"
+	Short string // in the text: "ORP"
+	Loc   string // "v ORP"
+	Ins   string // "s ORP"
+	Type  string // group type (kraj, SO ORP, velikost, stát …) or "skupina"
+	T     *dash.Territory
+}
+
+// NewComparator names a comparison territory by its role. `taken` holds the
+// short names already used, so a second kraj is named by its label instead.
+func NewComparator(label, groupType string, t *dash.Territory, taken map[string]bool) *Comparator {
+	c := &Comparator{Label: label, Type: groupType, T: t}
+	switch groupType {
+	case "SO ORP":
+		c.Short, c.Loc, c.Ins = "ORP", "v ORP", "s ORP"
+	case "okres":
+		c.Short, c.Loc, c.Ins = "okres", "v okrese", "s okresem"
+	case "kraj":
+		c.Short, c.Loc, c.Ins = "kraj", "v kraji", "s krajem"
+	case "velikost":
+		c.Short, c.Loc, c.Ins = "podobně velké obce", "v podobně velkých obcích", "s podobně velkými obcemi"
+	case "stát":
+		c.Short, c.Loc, c.Ins = "ČR", "v ČR", "s ČR"
+	}
+	if c.Short == "" || taken[c.Short] {
+		c.Short, c.Loc, c.Ins = "„"+label+"“", "ve skupině „"+label+"“", "se skupinou „"+label+"“"
+	}
+	taken[c.Short] = true
+	return c
+}
+
+// Verdict of a comparison.
+type Verdict int
 
 const (
-	SlotState   Slot = iota // where things stand
-	SlotChange              // how they changed recently
-	SlotDriver              // why
-	SlotCompare             // how the obec differs from comparable ones
-	SlotAge                 // a second theme strand (here: age structure)
-	SlotCaveat              // how to read the numbers
+	Similar Verdict = iota
+	Higher
+	Lower
 )
 
-// slotLimit: how many facts a slot may hold.
-var slotLimit = map[Slot]int{SlotState: 1, SlotChange: 1, SlotDriver: 1, SlotCompare: 2, SlotAge: 1, SlotCaveat: 3}
-
-// Score says how worth telling a fact is. Total = Policy × (Deviation + Change) × Reliability.
-type Score struct {
-	Deviation   float64 // how far from comparable obce, weighted by how sure we are (0 = typical)
-	Change      float64 // how large or unusual a change over time
-	Policy      float64 // how much the obec can act on it (editorial weight per fact type)
-	Reliability float64 // 0–1: small numbers, breaks in the data
+// Cmp is the obec against one comparator on one measure.
+type Cmp struct {
+	With     *Comparator
+	Value    float64 // the comparator's value
+	Verdict  Verdict
+	Strong   bool    // "výrazně"
+	Interest float64 // how notable, for ordering (e.g. certainty, or difference in standard errors)
+	Test     string  // what decided it, for the review table
 }
 
-func (s Score) Total() float64 { return s.Policy * (s.Deviation + s.Change) * s.Reliability }
-
-// Fact is one candidate sentence with what it rests on.
+// Fact is one sentence (or two) of the article with what it rests on.
 type Fact struct {
-	ID       string // stable, e.g. "porodnost-srovnani"; used for anchors and tests
-	Slot     Slot
-	Score    Score
-	Text     string      // the sentence, in Czech
+	ID       string
+	Text     string
+	Values   string      // the numbers behind it, for the review table
+	Cmps     []Cmp       // comparisons, if any
 	Chart    *dash.Chart // a chart made for this fact (nil: see ChartRef)
 	ChartRef string      // or an existing dashboard chart
-	Glosses  []string    // ids of the explanations the sentence relies on
-	Always   bool        // shown regardless of score (state, caveats)
+	Glosses  []string
 }
 
-// MinScore: facts below it are not worth a sentence.
-const MinScore = 0.25
-
-// Sentence is a fact as rendered.
-type Sentence struct {
-	ID, Text, ChartID string
+// ChartID is the chart the eye button opens ("" = none).
+func (f Fact) ChartID() string {
+	if f.Chart != nil {
+		return f.Chart.Spec.ID
+	}
+	return f.ChartRef
 }
 
-// Summary is the composed text.
-type Summary struct {
-	Sentences []Sentence
-	Caveats   []Sentence
-	Glossary  []Gloss
-	Charts    map[string]*dash.Chart // charts made for facts, by id
-	All       []Candidate            // every candidate fact and what happened to it (for review)
+// Paragraph of the article.
+type Paragraph struct {
+	ID, Title string
+	Facts     []Fact
 }
 
-// Candidate is a fact as Compose saw it.
-type Candidate struct {
-	Fact
-	Status string // "použito", "slot plný", "pod prahem", "náhradní"
+// Article is the composed text.
+type Article struct {
+	Paragraphs  []Paragraph
+	Caveats     []Fact
+	Glossary    []Gloss
+	Comparators []*Comparator
+	Charts      map[string]*dash.Chart // charts made for facts, by id
 }
-
-var slotName = map[Slot]string{SlotState: "stav", SlotChange: "vývoj", SlotDriver: "příčina",
-	SlotCompare: "srovnání", SlotAge: "věk", SlotCaveat: "upozornění"}
-
-// SlotName: the Czech name of a fact's slot.
-func (f Fact) SlotName() string { return slotName[f.Slot] }
 
 // Gloss is a short explanation of how something is measured.
 type Gloss struct{ ID, Term, Text string }
 
-// Plain is the summary as plain text, for copying.
-func (s Summary) Plain() string {
-	var b strings.Builder
-	for i, x := range s.Sentences {
-		if i > 0 {
-			b.WriteString(" ")
+// Plain is the article as plain text, for copying.
+func (a Article) Plain() string {
+	var paras []string
+	for _, p := range a.Paragraphs {
+		var s []string
+		for _, f := range p.Facts {
+			s = append(s, f.Text)
 		}
-		b.WriteString(x.Text)
+		paras = append(paras, strings.Join(s, " "))
 	}
-	for _, x := range s.Caveats {
-		b.WriteString(" " + x.Text)
+	var c []string
+	for _, f := range a.Caveats {
+		c = append(c, f.Text)
 	}
-	return b.String()
+	if len(c) > 0 {
+		paras = append(paras, strings.Join(c, " "))
+	}
+	return strings.Join(paras, "\n\n")
 }
 
-// Compose picks the best facts per slot. `typical` is used when no comparison fact
-// is notable enough, so the text says so instead of inflating a small difference.
-func Compose(facts []Fact, typical *Fact, glossary map[string]Gloss) Summary {
-	status := map[*Fact]string{}
-	bySlot := map[Slot][]*Fact{}
-	for i := range facts {
-		f := &facts[i]
-		if f.Always || f.Score.Total() >= MinScore {
-			bySlot[f.Slot] = append(bySlot[f.Slot], f)
-		} else {
-			status[f] = "pod prahem"
-		}
-	}
-	if typical != nil {
-		if len(bySlot[SlotCompare]) == 0 {
-			bySlot[SlotCompare] = []*Fact{typical}
-		} else {
-			status[typical] = "náhradní (nepotřeba)"
-		}
-	}
-	sum := Summary{Charts: map[string]*dash.Chart{}}
+// finish collects the charts and the explanations the facts use.
+func (a *Article) finish(glossary map[string]Gloss) {
+	a.Charts = map[string]*dash.Chart{}
 	used := map[string]bool{}
-	for slot := SlotState; slot <= SlotCaveat; slot++ {
-		fs := bySlot[slot]
-		sort.SliceStable(fs, func(i, j int) bool { return fs[i].Score.Total() > fs[j].Score.Total() })
-		for i, f := range fs {
-			if i >= slotLimit[slot] {
-				status[f] = "slot plný"
-				continue
+	visit := func(f Fact) {
+		if f.Chart != nil {
+			a.Charts[f.Chart.Spec.ID] = f.Chart
+		}
+		for _, g := range f.Glosses {
+			if gl, ok := glossary[g]; ok && !used[g] {
+				a.Glossary = append(a.Glossary, gl)
+				used[g] = true
 			}
-			status[f] = "použito"
-			s := Sentence{ID: f.ID, Text: f.Text, ChartID: f.ChartRef}
-			if f.Chart != nil {
-				s.ChartID = f.Chart.Spec.ID
-				sum.Charts[s.ChartID] = f.Chart
+		}
+	}
+	for _, p := range a.Paragraphs {
+		for _, f := range p.Facts {
+			visit(f)
+		}
+	}
+	for _, f := range a.Caveats {
+		visit(f)
+	}
+}
+
+// Forms of a comparison phrase for one measure: "vyšší", "nižší",
+// and how to say "about the same": "srovnatelná s" + Ins, or "přibližně stejně stará jako" + Loc.
+type Forms struct {
+	Higher, Lower string
+	Similar       string
+	SimilarLoc    bool // Similar takes the locative ("jako v ČR") instead of the instrumental ("s ČR")
+}
+
+// Phrase: "výrazně vyšší než v ČR, vyšší než v ORP a srovnatelná s podobně velkými obcemi".
+// Every comparator is named; differences come first, the strongest first.
+func Phrase(cmps []Cmp, f Forms) string {
+	groups := []struct {
+		v      Verdict
+		strong bool
+		head   string
+	}{
+		{Higher, true, "výrazně " + f.Higher + " než "}, {Higher, false, f.Higher + " než "},
+		{Lower, true, "výrazně " + f.Lower + " než "}, {Lower, false, f.Lower + " než "},
+	}
+	var parts []string
+	for _, g := range groups {
+		var names []string
+		for _, c := range sorted(cmps) {
+			if c.Verdict == g.v && c.Strong == g.strong {
+				names = append(names, c.With.Loc)
 			}
-			if slot == SlotCaveat {
-				sum.Caveats = append(sum.Caveats, s)
+		}
+		if len(names) > 0 {
+			parts = append(parts, g.head+join(names, " i "))
+		}
+	}
+	var same []string
+	for _, c := range cmps {
+		if c.Verdict == Similar {
+			if f.SimilarLoc {
+				same = append(same, c.With.Loc)
 			} else {
-				sum.Sentences = append(sum.Sentences, s)
-			}
-			for _, g := range f.Glosses {
-				if !used[g] {
-					if gl, ok := glossary[g]; ok {
-						sum.Glossary = append(sum.Glossary, gl)
-					}
-					used[g] = true
-				}
+				same = append(same, c.With.Ins)
 			}
 		}
 	}
-	all := facts
-	if typical != nil {
-		all = append(append([]Fact{}, facts...), *typical)
+	if len(same) > 0 {
+		parts = append(parts, f.Similar+" "+join(same, " i "))
 	}
-	for i := range all {
-		f := &all[i]
-		st := status[f]
-		if i == len(facts) && typical != nil {
-			st = status[typical]
-		} else if i < len(facts) {
-			st = status[&facts[i]]
-		}
-		sum.All = append(sum.All, Candidate{Fact: *f, Status: st})
+	return join(parts, " a ")
+}
+
+func sorted(cmps []Cmp) []Cmp {
+	out := append([]Cmp{}, cmps...)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Interest > out[j].Interest })
+	return out
+}
+
+// join: "a", "a i b", "a, b i c".
+func join(items []string, last string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
 	}
-	sort.SliceStable(sum.All, func(i, j int) bool {
-		a, b := sum.All[i], sum.All[j]
-		if a.Slot != b.Slot {
-			return a.Slot < b.Slot
-		}
-		return a.Score.Total() > b.Score.Total()
-	})
-	return sum
+	return strings.Join(items[:len(items)-1], ", ") + last + items[len(items)-1]
+}
+
+// describe a comparison for the review table.
+func (c Cmp) String() string {
+	v := map[Verdict]string{Similar: "≈", Higher: ">", Lower: "<"}[c.Verdict]
+	if c.Strong {
+		v += v
+	}
+	return fmt.Sprintf("%s %s (%s)", v, c.With.Short, c.Test)
 }

@@ -76,6 +76,32 @@ func (a *app) obec(w http.ResponseWriter, r *http.Request) (*obce.Info, bool) {
 	return info, true
 }
 
+// defaultSelection: the comparison an obec starts with: its SO ORP (under 5 000
+// inhabitants) or kraj (from 5 000), obce of a similar size, and ČR.
+func defaultSelection(info *obce.Info) []obce.Resolved {
+	region := "SO ORP"
+	if info.Population >= 5000 {
+		region = "kraj"
+	}
+	var out []obce.Resolved
+	for _, typ := range []string{region, "velikost", "stát"} {
+		if g, ok := info.Group(typ); ok {
+			out = append(out, obce.Resolved{Item: obce.Item{Kind: 'g', ID: g.ID}, Label: g.Label(),
+				Members: g.Members, GroupType: g.Type})
+		}
+	}
+	return out
+}
+
+// start: choosing an obec opens its dashboard with the default comparison.
+func (a *app) start(w http.ResponseWriter, r *http.Request) {
+	info, ok := a.obec(w, r)
+	if !ok {
+		return
+	}
+	http.Redirect(w, r, string(views.ObecURL(info.ID, defaultSelection(info), "demografie")), http.StatusFound)
+}
+
 // vyber: the comparison picker. ?c=<selection> pre-fills it ("změnit" on the menu);
 // otherwise the obec's kraj and SO ORP are selected.
 func (a *app) vyber(w http.ResponseWriter, r *http.Request) {
@@ -98,10 +124,8 @@ func (a *app) vyber(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(items) == 0 {
-		for _, typ := range []string{"kraj", "SO ORP"} {
-			if g, ok := info.Group(typ); ok {
-				items = append(items, item{"g." + g.ID, g.Label()})
-			}
+		for _, x := range defaultSelection(info) {
+			items = append(items, item{x.Token(), x.Label})
 		}
 	}
 	initial, _ := json.Marshal(items)
@@ -225,7 +249,7 @@ func (a *app) chartData(w http.ResponseWriter, r *http.Request) {
 type dashData struct {
 	charts   map[string]*dash.Chart
 	pairs    []dash.Pair
-	summary  narrative.Summary
+	summary  narrative.Article
 	hasModel bool
 	at       time.Time
 }
@@ -317,23 +341,40 @@ func (a *app) demografie(ctx context.Context, info *obce.Info, sel []obce.Resolv
 	if err != nil {
 		return nil, err
 	}
-	var band *narrative.Band
 	if model != nil {
 		in.Model = model.Info
-		if band, err = a.modelled(ctx, info, sel, model, in.Obec, in.Peers); err != nil {
+		if err = a.modelled(ctx, info, sel, model, in.Obec, in.Peers); err != nil {
 			return nil, err
 		}
 	}
 	charts, pairs := dash.Demografie(in)
 
-	// the text compares with the first group of the selection
+	// the article compares with every group of the selection (individual obce are left out)
 	nin := narrative.Input{Subject: narrative.NewSubject(info.TypeLabel(), info.Name), Obec: in.Obec,
-		Band: band, Model: in.Model, Sources: []dash.Source{in.Sources["OBY01B01"]}}
+		Model: in.Model, Sources: []dash.Source{in.Sources["OBY01B01"]}}
+	taken := map[string]bool{}
+	groupOf := map[*narrative.Comparator]string{}
 	for i, s := range sel {
-		if s.Kind != 'o' {
-			nin.Base, nin.BaseLabel = in.Peers[i], labels[i+1]
-			break
+		switch s.Kind {
+		case 'g':
+			c := narrative.NewComparator(labels[i+1], s.GroupType, in.Peers[i], taken)
+			nin.Comparators, groupOf[c] = append(nin.Comparators, c), s.ID
+		case 's':
+			nin.Comparators = append(nin.Comparators, narrative.NewComparator(labels[i+1], "skupina", in.Peers[i], taken))
 		}
+	}
+	if len(nin.Comparators) == 0 { // always compare with something: ČR
+		if g, ok := info.Group("stát"); ok {
+			rows, err := obce.ItemRows(ctx, a.db, obce.Item{Kind: 'g', ID: g.ID}, dash.Indicators)
+			if err != nil {
+				return nil, err
+			}
+			c := narrative.NewComparator(g.Label(), "stát", dash.NewTerritory(g.Label(), false, rows), taken)
+			nin.Comparators, groupOf[c] = append(nin.Comparators, c), g.ID
+		}
+	}
+	if nin.Ranks, err = a.ranks(ctx, info, nin.Comparators, groupOf); err != nil {
+		return nil, err
 	}
 	summary := narrative.Demografie(nin)
 	for id, c := range summary.Charts {
@@ -344,10 +385,9 @@ func (a *app) demografie(ctx context.Context, info *obce.Info, sel []obce.Resolv
 	return d, nil
 }
 
-// modelled attaches the modelled rates to the obec and the obce of the selection,
-// and returns the size band's rates for ranks.
+// modelled attaches the modelled rates to the obec and the obce of the selection.
 func (a *app) modelled(ctx context.Context, info *obce.Info, sel []obce.Resolved, model *obce.Model,
-	me *dash.Territory, peers []*dash.Territory) (*narrative.Band, error) {
+	me *dash.Territory, peers []*dash.Territory) error {
 	ids := []int{info.ID}
 	for _, s := range sel {
 		if s.Kind == 'o' {
@@ -357,7 +397,7 @@ func (a *app) modelled(ctx context.Context, info *obce.Info, sel []obce.Resolved
 	}
 	rows, err := obce.ModelRows(ctx, a.db, model.RunID, ids)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	me.SetModel(rows[info.ID])
 	for i, s := range sel {
@@ -366,34 +406,31 @@ func (a *app) modelled(ctx context.Context, info *obce.Info, sel []obce.Resolved
 			peers[i].SetModel(rows[id])
 		}
 	}
-	g, ok := info.Group("velikost")
-	births := me.BirthsM()
-	if !ok || len(births) == 0 {
-		return nil, nil
-	}
-	year := 0
-	for y := range births {
-		year = max(year, y)
-	}
-	band := &narrative.Band{Label: g.Name, Self: info.ID, Year: year}
-	if band.Births, err = obce.PeerRates(ctx, a.db, model.RunID, g.ID, "czso.4355ZN", year); err != nil {
-		return nil, err
-	}
-	in, err := obce.PeerRates(ctx, a.db, model.RunID, g.ID, "czso.5403", year)
-	if err != nil {
-		return nil, err
-	}
-	out, err := obce.PeerRates(ctx, a.db, model.RunID, g.ID, "czso.5404", year)
-	if err != nil {
-		return nil, err
-	}
-	band.Migration = map[int]float64{}
-	for id, v := range in {
-		if o, ok := out[id]; ok {
-			band.Migration[id] = v - o
+	return nil
+}
+
+// ranks: the obec's rank by population in the first region of the comparison
+// (SO ORP, okres or kraj) and in ČR.
+func (a *app) ranks(ctx context.Context, info *obce.Info, cmps []*narrative.Comparator,
+	groupOf map[*narrative.Comparator]string) (*narrative.Ranks, error) {
+	r := &narrative.Ranks{}
+	for _, c := range cmps {
+		if c.Type == "SO ORP" || c.Type == "okres" || c.Type == "kraj" {
+			var err error
+			if r.RegionRank, r.RegN, err = obce.PopRank(ctx, a.db, groupOf[c], info.ID); err != nil {
+				return nil, err
+			}
+			r.Region = c
+			break
 		}
 	}
-	return band, nil
+	g, ok := info.Group("stát")
+	if !ok {
+		return r, nil
+	}
+	var err error
+	r.CRRank, r.CRN, err = obce.PopRank(ctx, a.db, g.ID, info.ID)
+	return r, err
 }
 
 // members: HTMX fragment listing the obce of a group or custom set.

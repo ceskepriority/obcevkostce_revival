@@ -65,7 +65,7 @@ func (t *Territory) Get(indicator string, breakdown map[string]string) Values {
 // Indicators read by the demografie dashboard.
 var Indicators = []string{
 	"czso.2406K", "czso.2406K2", "czso.2406P", "czso.9379W", "czso.5401", "czso.5402", "czso.5402W",
-	"czso.4355ZN", "czso.5393",
+	"czso.4355ZN", "czso.5393", "czso.5403", "czso.5404", "czso.5436",
 }
 
 func age(a string) map[string]string {

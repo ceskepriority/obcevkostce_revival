@@ -14,14 +14,13 @@ func TestCzech(t *testing.T) {
 		{Dec(8.26, 1), "8,3"},
 		{Dec(4.0, 1), "4"},
 		{Pct(0.062), "6,2 %"},
-		{Pct(0.183), "18 %"},
-		{Count(1, "dítě", "děti", "dětí"), "1 dítě"},
+		{SignedPct(-0.015), "−1,5 %"},
 		{Count(3, "dítě", "děti", "dětí"), "3 děti"},
 		{Count(77, "dítě", "děti", "dětí"), "77 dětí"},
-		{NewSubject("Město", "Nové Město na Moravě").Past("měl"), "mělo"},
+		{NewSubject("Město", "Nové Město na Moravě").In, "Ve městě Nové Město na Moravě"},
 		{NewSubject("Obec", "Radešínská Svratka").Past("měl"), "měla"},
-		{NewSubject("Městys", "Bobrová").Past("měl"), "měl"},
-		{NewSubject("Hlavní město", "Praha").Name, "Hlavní město Praha"},
+		{NewSubject("Městys", "Bobrová").In, "V městysi Bobrová"},
+		{NewSubject("Hlavní město", "Praha").In, "V Praze"},
 	} {
 		if c.got != c.want {
 			t.Errorf("got %q, want %q", c.got, c.want)
@@ -29,27 +28,30 @@ func TestCzech(t *testing.T) {
 	}
 }
 
-func TestComposeKeepsBestPerSlotAndFallsBackToTypical(t *testing.T) {
-	facts := []Fact{
-		{ID: "state", Slot: SlotState, Always: true, Text: "A."},
-		{ID: "weak", Slot: SlotCompare, Score: Score{Deviation: 0.1, Policy: 1, Reliability: 1}, Text: "weak"},
-		{ID: "age1", Slot: SlotAge, Score: Score{Deviation: 1, Policy: 1, Reliability: 1}, Text: "B."},
-		{ID: "age2", Slot: SlotAge, Score: Score{Deviation: 2, Policy: 1, Reliability: 1}, Text: "C."},
+func TestPhraseNamesEveryComparatorStrongestFirst(t *testing.T) {
+	taken := map[string]bool{}
+	orp := NewComparator("SO ORP X", "SO ORP", nil, taken)
+	cr := NewComparator("Česko", "stát", nil, taken)
+	band := NewComparator("Obce 500–999 obyvatel", "velikost", nil, taken)
+	kraj2 := NewComparator("Kraj Y", "kraj", nil, taken)
+	kraj3 := NewComparator("Kraj Z", "kraj", nil, taken)
+	if kraj3.Loc != "ve skupině „Kraj Z“" || kraj2.Loc != "v kraji" {
+		t.Fatalf("second kraj named %q", kraj3.Loc)
 	}
-	typical := &Fact{ID: "typical", Slot: SlotCompare, Always: true, Text: "T."}
-	s := Compose(facts, typical, nil)
-	var ids []string
-	for _, x := range s.Sentences {
-		ids = append(ids, x.ID)
-	}
-	if got := strings.Join(ids, ","); got != "state,typical,age2" {
-		t.Fatalf("sentences %s", got)
+	got := Phrase([]Cmp{
+		{With: orp, Verdict: Higher, Interest: 0.95},
+		{With: cr, Verdict: Higher, Strong: true, Interest: 0.99},
+		{With: band, Verdict: Similar},
+	}, Forms{"vyšší", "nižší", "srovnatelná", false})
+	if want := "výrazně vyšší než v ČR, vyšší než v ORP a srovnatelná s podobně velkými obcemi"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
-// A small obec, growing, with a high modelled birth rate against its group.
+// A small growing obec with a high birth rate, against a big region.
 func TestDemografieSmallObec(t *testing.T) {
 	var rows, base []dash.Row
+	age := func(a string) map[string]string { return map[string]string{"věk": a} }
 	for y := 2000; y <= 2025; y++ {
 		pop := 580 + float64(y-2000)*1.5
 		rows = append(rows,
@@ -57,14 +59,25 @@ func TestDemografieSmallObec(t *testing.T) {
 			dash.Row{Indicator: "czso.9379W", Year: y, Value: pop},
 			dash.Row{Indicator: "czso.4355ZN", Year: y, Value: 8},
 			dash.Row{Indicator: "czso.5393", Year: y, Value: 6},
+			dash.Row{Indicator: "czso.5401", Year: y, Value: 2},
 			dash.Row{Indicator: "czso.5402", Year: y, Value: 0},
+			dash.Row{Indicator: "czso.5436", Year: y, Value: 38 + float64(y-2000)*0.1},
+			dash.Row{Indicator: "czso.2406K2", Year: y, Value: pop},
+			dash.Row{Indicator: "czso.2406K2", Breakdown: age("0 - 14 let"), Year: y, Value: 0.2 * pop},
+			dash.Row{Indicator: "czso.2406K2", Breakdown: age("15 - 64 let"), Year: y, Value: 0.65 * pop},
+			dash.Row{Indicator: "czso.2406K2", Breakdown: age("65 a více let"), Year: y, Value: 0.15 * pop},
 		)
 		base = append(base,
-			dash.Row{Indicator: "czso.2406K", Year: y, Value: 40000},
+			dash.Row{Indicator: "czso.2406K", Year: y, Value: 40000 - float64(y-2000)*20},
 			dash.Row{Indicator: "czso.9379W", Year: y, Value: 40000},
 			dash.Row{Indicator: "czso.4355ZN", Year: y, Value: 360},
 			dash.Row{Indicator: "czso.5393", Year: y, Value: 400},
 			dash.Row{Indicator: "czso.5402", Year: y, Value: 0},
+			dash.Row{Indicator: "czso.5436", Year: y, Value: 43},
+			dash.Row{Indicator: "czso.2406K2", Year: y, Value: 40000},
+			dash.Row{Indicator: "czso.2406K2", Breakdown: age("0 - 14 let"), Year: y, Value: 6000},
+			dash.Row{Indicator: "czso.2406K2", Breakdown: age("15 - 64 let"), Year: y, Value: 25000},
+			dash.Row{Indicator: "czso.2406K2", Breakdown: age("65 a více let"), Year: y, Value: 9000},
 		)
 	}
 	me := dash.NewTerritory("Ves", true, rows)
@@ -72,20 +85,27 @@ func TestDemografieSmallObec(t *testing.T) {
 		{Indicator: "czso.4355ZN", Year: 2025, Rate: 0.0125, Lo: 0.0110, Hi: 0.0140, Shape: 400, PostRate: 32000, Exposure: 1850, K: 9000},
 		{Indicator: "czso.5393", Year: 2025, Rate: 0.0100, Lo: 0.0085, Hi: 0.0115, Shape: 300, PostRate: 30000, Exposure: 1850, K: 5000},
 	})
-	s := Demografie(Input{Subject: NewSubject("Obec", "Ves"), Obec: me,
-		Base: dash.NewTerritory("SO ORP Město", false, base), BaseLabel: "SO ORP Město",
+	orp := NewComparator("SO ORP Město", "SO ORP", dash.NewTerritory("SO ORP Město", false, base), map[string]bool{})
+	a := Demografie(Input{Subject: NewSubject("Obec", "Ves"), Obec: me, Comparators: []*Comparator{orp},
+		Ranks: &Ranks{Region: orp, RegionRank: 3, RegN: 30, CRRank: 1500, CRN: 6258},
 		Model: dash.ModelInfo{Window: 3, Level: 0.9, Prior: "srovnatelné obce"}})
-	text := s.Plain()
+	text := a.Plain()
 	for _, want := range []string{
-		"Obec Ves měla k 31. 12. 2025 celkem 618 obyvatel",
-		"Porodnost je zřetelně vyšší než ve srovnávací skupině (SO ORP Město)",
+		"V obci Ves žije 618 obyvatel – jde o 3. největší obec v ORP (z 30) a 1 500. největší v ČR (z 6 258).",
+		"Počet obyvatel dlouhodobě roste",
+		"To je v rozporu s dlouhodobým vývojem v ORP",
+		"je 12,5 ‰ – výrazně vyšší než v ORP.",
+		"průměrný věk 40,5\u00a0roku – populace je tedy mladší než v ORP",
+		"Obec má výrazně víc dětí než v ORP",
+		"převažují narození nad zemřelými, v průměru o 2 ročně",
+		"Index závislosti je",
 		"V malé obci",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in\n%s", want, text)
 		}
 	}
-	if s.Charts["fakt-porodnost"] == nil {
-		t.Error("no chart for the birth-rate fact")
+	if a.Charts["fakt-porodnost"] == nil || a.Charts["fakt-prumerny-vek"] == nil {
+		t.Error("fact charts missing")
 	}
 }

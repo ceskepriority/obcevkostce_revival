@@ -31,7 +31,7 @@ function picker(obec, items, max) {
       this.add(await r.json());
       this.group = { name: "", members: [] };
     },
-    next() { return `/obec/${this.obec}/${this.items.map((i) => i.token).join(",")}/`; },
+    next() { return `/obec/${this.obec}/${this.items.map((i) => i.token).join(",")}/demografie`; },
   };
 }
 

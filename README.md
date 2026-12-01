@@ -89,8 +89,9 @@ go run .                   # http://localhost:8080
 go test ./...
 ```
 
-Flow: `/` pick an obec → `/obec/{id}/vyber` pick the comparison → `/obec/{id}/{selection}/`
-menu → `/obec/{id}/{selection}/demografie`. The selection lives in the URL as comma-separated
+Flow: `/` pick an obec → `/obec/{id}` redirects to `/obec/{id}/{selection}/demografie` with the default
+comparison (SO ORP under 5 000 inhabitants, kraj from 5 000; obce of a similar size; ČR) → "změnit srovnání"
+opens `/obec/{id}/vyber`, which returns to the dashboard. `/obec/{id}/{selection}/` is the menu. The selection lives in the URL as comma-separated
 items, each one line in the comparison charts: `g.<group_id>` (kraj, SO ORP, okres, size band,
 stát), `o.<obec>`, `s.<comparison_set id>` (a named custom group, summed into one line).
 Chart data is served at `…/{selection}/data/{chart}.json|.csv`; `…/{selection}/data.xlsx` is the
@@ -100,6 +101,7 @@ indicator and breakdown (a row per period, a column per territory). Themes marke
 (land use, one year per indicator) are a single table with a row per indicator. `/clenove/{item}`
 lists the obce of a group or custom set (the "(?)" next to it).
 
-The dashboard opens with a generated summary (`web/narrative/`): candidate facts with scores, the best
-per slot of a fixed story, each sentence with an eye button that opens its chart. With modelled rates in
+The dashboard opens with a generated article (`web/narrative/`, the template in spec.md): each sentence is
+a fact computed from the chart data, comparisons are decided by a statistical test, and an eye button
+opens the sentence's chart. With modelled rates in
 the database, `?pohled=odhad` shows obce's estimates in the rate comparisons.

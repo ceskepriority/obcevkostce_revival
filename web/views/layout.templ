@@ -89,6 +89,9 @@ func token(sel []obce.Resolved) string {
 	return obce.FormatSelection(items)
 }
 
+// ObecURL: a page of the obec with a comparison.
+func ObecURL(id int, sel []obce.Resolved, page string) templ.SafeURL { return obecURL(id, sel, page) }
+
 func obecURL(id int, sel []obce.Resolved, page string) templ.SafeURL {
 	return templ.SafeURL(fmt.Sprintf("/obec/%d/%s/%s", id, token(sel), page))
 }

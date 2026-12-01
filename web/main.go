@@ -66,6 +66,8 @@ func main() {
 	mux.HandleFunc("GET /{$}", a.index)
 	mux.HandleFunc("GET /hledat/{mode}", a.search)
 	mux.HandleFunc("POST /skupina", a.saveSet)
+	mux.HandleFunc("GET /obec/{id}", a.start)
+	mux.HandleFunc("GET /obec/{id}/{$}", a.start)
 	mux.HandleFunc("GET /obec/{id}/vyber", a.vyber)
 	mux.HandleFunc("GET /obec/{id}/{sel}/{$}", a.menu)
 	mux.HandleFunc("GET /obec/{id}/{sel}/demografie", a.dashboard)
