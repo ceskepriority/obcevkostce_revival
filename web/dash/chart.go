@@ -62,6 +62,20 @@ type chartArgs struct {
 	tabs                       []Tab
 }
 
+// ChartArgs describe a chart for NewChart (outside this package).
+type ChartArgs struct {
+	Type, Title, Subtitle, Note string
+	Aes                         []Aes
+	Sources                     []Source
+	Options                     map[string]any
+}
+
+// NewChart builds a chart from rows; cols orders the CSV columns.
+func NewChart(id string, cols []string, rows []map[string]any, a ChartArgs) *Chart {
+	return newChart(id, cols, rows, chartArgs{typ: a.Type, title: a.Title, subtitle: a.Subtitle, note: a.Note,
+		aes: a.Aes, sources: a.Sources, options: a.Options})
+}
+
 func newChart(id string, cols []string, rows []map[string]any, a chartArgs) *Chart {
 	opts := map[string]any{"timeline": false} // no year slider: the series are short
 	for k, v := range a.options {

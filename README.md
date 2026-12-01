@@ -41,6 +41,19 @@ on disk or in the database is fetched or written twice.
 
 Tests: `uv run pytest`.
 
+### Modelled rates
+
+```
+uv run python -m ingest model backtest   # compare priors on how well they predict the next window
+uv run python -m ingest model run        # estimate every obec's rates; also runs after `czso load`
+```
+
+Small obce have too few births, deaths and moves for their observed rates to mean much. `ingest/model/`
+estimates each obec's underlying rate (Gamma–Poisson, 3-year windows) pulled towards comparable obce
+(size band × SO ORP) as far as its own numbers are weak. Runs are stored apart from the observations
+(`model_run`, `modelled_rate`, view `current_modelled_rate`; `migrations/00011_modelled_rates.sql`).
+Method and choices: [docs/modelling_and_narrative.md](docs/modelling_and_narrative.md).
+
 ## Comparison groups
 
 Dashboards compare a municipality with a group of municipalities
@@ -86,3 +99,7 @@ Excel export: an Info sheet with a linked table of contents, then a sheet per th
 indicator and breakdown (a row per period, a column per territory). Themes marked `compact`
 (land use, one year per indicator) are a single table with a row per indicator. `/clenove/{item}`
 lists the obce of a group or custom set (the "(?)" next to it).
+
+The dashboard opens with a generated summary (`web/narrative/`): candidate facts with scores, the best
+per slot of a fixed story, each sentence with an eye button that opens its chart. With modelled rates in
+the database, `?pohled=odhad` shows obce's estimates in the rate comparisons.

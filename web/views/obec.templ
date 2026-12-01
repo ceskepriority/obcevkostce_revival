@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"obcevkostce/web/dash"
+	"obcevkostce/web/narrative"
 	"obcevkostce/web/obce"
 )
 
@@ -44,12 +45,13 @@ templ Menu(info *obce.Info, sel []obce.Resolved) {
 	}
 }
 
-templ Dashboard(info *obce.Info, sel []obce.Resolved, pairs []dash.Pair) {
+templ Dashboard(info *obce.Info, sel []obce.Resolved, pairs []dash.Pair, sum narrative.Summary, hasModel, modelView bool) {
 	@Layout(info.Name+" · Demografie", true) {
 		<p><a href={ obecURL(info.ID, sel, "") }>← { info.Name }</a></p>
 		<h1>{ info.Name }: demografie</h1>
 		@Facts(info)
 		@Selection(info, sel)
+		@Summary(sum)
 		<p class="muted">
 			Obsah:
 			for _, p := range pairs {
@@ -58,12 +60,87 @@ templ Dashboard(info *obce.Info, sel []obce.Resolved, pairs []dash.Pair) {
 				}
 			}
 		</p>
+		if hasModel {
+			<p class="view-switch">
+				Srovnání obcí v grafech:
+				if modelView {
+					<a href="?">skutečné hodnoty</a> | <b>odhad modelem</b>
+				} else {
+					<b>skutečné hodnoty</b> | <a href="?pohled=odhad">odhad modelem</a>
+				}
+				if info.Population > 0 && info.Population < 1000 {
+					<br/><span class="muted">U malé obce kolísají skutečné hodnoty náhodou; odhad je spolehlivější.</span>
+				}
+			</p>
+		}
 		for _, p := range pairs {
 			if p.Section != nil {
 				<h2 id={ p.Section.ID }>{ p.Section.Title }</h2>
 			}
 			<figure data-chart={ p.Chart }></figure>
-			<figure data-chart={ p.Compare } class="compare"></figure>
+			if modelView && p.CompareModel != "" {
+				<figure data-chart={ p.CompareModel } class="compare"></figure>
+			} else {
+				<figure data-chart={ p.Compare } class="compare"></figure>
+			}
 		}
 	}
+}
+
+// Summary: the generated text. Each sentence with a chart has an eye button that
+// opens the chart under the paragraph; the chart is drawn when first opened.
+templ Summary(sum narrative.Summary) {
+	if len(sum.Sentences) > 0 {
+		<section class="summary" x-data="{ open: '' }">
+			<div class="summary-head">
+				<h2>Shrnutí</h2>
+				<button type="button" class="copy" data-text={ sum.Plain() }
+					x-data="{ done: false }"
+					@click="copySummary($el).then(() => { done = true; setTimeout(() => done = false, 2000) })"
+					x-text="done ? 'zkopírováno' : 'zkopírovat text'">zkopírovat text</button>
+			</div>
+			<p>
+				for _, s := range sum.Sentences {
+					<span id={ "fakt-" + s.ID }>{ s.Text }</span>
+					if s.ChartID != "" {
+						@eye(s.ChartID)
+					}
+					{ " " }
+				}
+			</p>
+			for _, s := range sum.Sentences {
+				if s.ChartID != "" {
+					<figure class="fact-chart" data-lazy-chart={ s.ChartID } x-show={ fmt.Sprintf("open === '%s'", s.ChartID) } x-cloak></figure>
+				}
+			}
+			if len(sum.Caveats) > 0 {
+				<p class="caveats">
+					for _, s := range sum.Caveats {
+						{ s.Text }{ " " }
+					}
+				</p>
+			}
+			if len(sum.Glossary) > 0 {
+				<details class="glossary">
+					<summary>Jak to měříme</summary>
+					<dl>
+						for _, g := range sum.Glossary {
+							<dt>{ g.Term }</dt>
+							<dd>{ g.Text }</dd>
+						}
+					</dl>
+				</details>
+			}
+			<p class="muted small">Text je sestaven automaticky z dat ČSÚ; každé číslo najdete v grafech níže.</p>
+		</section>
+	}
+}
+
+templ eye(chart string) {
+	<button type="button" class="eye" title="zobrazit graf" aria-label="zobrazit graf"
+		x-bind:aria-expanded={ fmt.Sprintf("open === '%s'", chart) }
+		x-bind:class={ fmt.Sprintf("{ on: open === '%s' }", chart) }
+		@click={ fmt.Sprintf("open = open === '%[1]s' ? '' : '%[1]s'; $nextTick(() => open && showChart($root.querySelector('[data-lazy-chart=\"%[1]s\"]')))", chart) }>
+		<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6c2-3.3 4.7-5 8-5s6 1.7 8 5c-2 3.3-4.7 5-8 5s-6-1.7-8-5z" fill="none" stroke="currentColor" stroke-width="1.5"></path><circle cx="9" cy="6" r="2.3" fill="currentColor"></circle></svg>
+	</button>
 }

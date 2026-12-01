@@ -34,3 +34,12 @@ function picker(obec, items, max) {
     next() { return `/obec/${this.obec}/${this.items.map((i) => i.token).join(",")}/`; },
   };
 }
+
+// Copy the summary with its source and the page address.
+window.copySummary = (button) => {
+  const text = button.dataset.text + "\n\nZdroj: ČSÚ; text a odhady: Obce v kostce, " + location.href;
+  return navigator.clipboard.writeText(text).catch(() => {
+    const t = document.createElement("textarea");
+    t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove();
+  });
+};

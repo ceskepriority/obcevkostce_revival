@@ -18,11 +18,13 @@ var (
 // Section is a heading placed before the chart pair that opens it.
 type Section struct{ ID, Title string }
 
-// Pair is a chart of the obec and its comparison.
+// Pair is a chart of the obec and its comparison. CompareModel, when set, is the
+// comparison with the obce's modelled rates instead of their observed ones.
 type Pair struct {
-	Section *Section
-	Chart   string
-	Compare string
+	Section      *Section
+	Chart        string
+	Compare      string
+	CompareModel string
 }
 
 // Input of a dashboard: the obec, the comparison territories and the ČSÚ sources by dataset.
@@ -31,6 +33,14 @@ type Input struct {
 	Peers   []*Territory
 	Sources map[string]Source // OBY01B01, OBY02E, OBY06A
 	CmpNote string            // describes the comparison territories
+	Model   ModelInfo         // the model run, when there are modelled rates
+}
+
+// ModelInfo describes the model run behind the modelled rates.
+type ModelInfo struct {
+	Window int     // years pooled
+	Level  float64 // credible interval, e.g. 0.9
+	Prior  string  // what the estimates are pulled towards
 }
 
 // Demografie returns the charts by id and the page layout.
@@ -48,7 +58,9 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 	// territories by colour; the obec stands out (thicker line)
 	byTerritory := []Aes{{Type: "colour", Field: "uzemi", Label: "Území"}, {Type: "highlight", Field: "obec"}}
 	cmpCols := func(cols ...string) []string { return append([]string{"rok", "uzemi", "obec"}, cols...) }
-	cmpRow := func(t *Territory, y int) map[string]any { return map[string]any{"rok": y, "uzemi": t.Label, "obec": t.Self} }
+	cmpRow := func(t *Territory, y int) map[string]any {
+		return map[string]any{"rok": y, "uzemi": t.Label, "obec": t.Self}
+	}
 	srcOby, srcAge, srcMig := in.Sources["OBY01B01"], in.Sources["OBY02E"], in.Sources["OBY06A"]
 	smoothNote := fmt.Sprintf("Míry jsou vyhlazené %dletým klouzavým průměrem (součet událostí za %d roky / součet středních stavů).", smooth, smooth)
 	cmpNote := in.CmpNote
@@ -89,7 +101,7 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 		subtitle: "Počet obyvatel k 31. 12., index (rok 2000 = 100)",
 		aes:      append([]Aes{x, {Type: "y", Field: "index", Label: "Index (2000 = 100)"}}, byTerritory...),
 		sources:  []Source{srcOby}, options: map[string]any{"y_zero": false, "annotations": []map[string]any{{"y": 100}}},
-		note:     cmpNote})
+		note: cmpNote})
 	add(&Section{"pocet-obyvatel", "Počet obyvatel"}, a, b)
 
 	// ---------- 2. growth
@@ -137,6 +149,50 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 			{Type: "y", Field: "migrace", Label: "Čistá migrace", Unit: "‰", Tab: "mig"}}, byTerritory...),
 		sources: []Source{srcOby}, note: smoothNote + " " + cmpNote})
 	add(nil, a, b)
+	if me.HasModel() {
+		rows = nil
+		for _, t := range terrs {
+			if t.HasModel() {
+				c, n, m := t.TotalM(), t.NaturalM(), t.MigrationM()
+				for _, y := range yearsEst(c, n, m) {
+					r := cmpRow(t, y)
+					r["uzemi"] = t.Label + " (odhad)"
+					r["celkem"], r["prirozeny"], r["migrace"] = permil(c, y), permil(n, y), permil(m, y)
+					r["celkem_od"], r["celkem_do"] = permilLo(c, y), permilHi(c, y)
+					r["prirozeny_od"], r["prirozeny_do"] = permilLo(n, y), permilHi(n, y)
+					r["migrace_od"], r["migrace_do"] = permilLo(m, y), permilHi(m, y)
+					rows = append(rows, r)
+				}
+			}
+			if t.HasModel() && !t.Self {
+				continue // other obce: the estimate only
+			}
+			natT, migT := t.Natural(), t.Migration()
+			both := Values{}
+			for _, y := range years(natT, migT) {
+				both[y] = natT[y] + migT[y]
+			}
+			n, m, c := Rate(natT, t.Mid(), 1000, smooth), Rate(migT, t.Mid(), 1000, smooth), Rate(both, t.Mid(), 1000, smooth)
+			for _, y := range yearsAny(n, m) {
+				r := cmpRow(t, y)
+				if t.Self {
+					r["uzemi"], r["obec"] = t.Label+" (skutečnost)", false
+				}
+				r["celkem"], r["prirozeny"], r["migrace"] = opt(c, y), opt(n, y), opt(m, y)
+				rows = append(rows, r)
+			}
+		}
+		bm := newChart("prirustek-srovnani-odhad", cmpCols("celkem", "prirozeny", "migrace",
+			"celkem_od", "celkem_do", "prirozeny_od", "prirozeny_do", "migrace_od", "migrace_do"), rows, chartArgs{
+			typ: "line", title: "Populační růst ve srovnání: odhad",
+			subtitle: fmt.Sprintf("Na 1 000 obyvatel; u obcí odhad modelem za %d roky, u skupin skutečnost", in.Model.Window),
+			tabs:     b.Spec.Tabs, aes: b.Spec.Aes,
+			options: intervalTable(in.Model.Level, []string{"celkem", "prirozeny", "migrace"},
+				[]string{"celkový přírůstek", "přirozený přírůstek", "čistá migrace"}),
+			sources: []Source{srcOby}, note: in.Model.note() + " " + cmpNote})
+		charts[bm.Spec.ID] = bm
+		pairs[len(pairs)-1].CompareModel = bm.Spec.ID
+	}
 
 	// ---------- 3. age groups
 	total := me.AgeEnd("")
@@ -289,8 +345,109 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 		sources:  []Source{srcMig, srcAge},
 		note:     "Obyvatelé věkové skupiny = průměr stavů k 1. 1. a 31. 12. " + smoothNote + " " + cmpNote})
 	add(&Section{"migrace", "Migrace"}, a, b)
+	if me.HasModel() {
+		rows = nil
+		for _, t := range terrs {
+			if t.HasModel() {
+				ests := map[string]Ests{}
+				var all []Ests
+				for _, k := range ageKeys {
+					ests[k] = t.MigrationAgeM(k)
+					all = append(all, ests[k])
+				}
+				for _, y := range yearsEst(all...) {
+					r := cmpRow(t, y)
+					r["uzemi"] = t.Label + " (odhad)"
+					for _, k := range ageKeys {
+						r[ageCol[k]] = permil(ests[k], y)
+						r[ageCol[k]+"_od"], r[ageCol[k]+"_do"] = permilLo(ests[k], y), permilHi(ests[k], y)
+					}
+					rows = append(rows, r)
+				}
+				if !t.Self {
+					continue
+				}
+			}
+			rates := map[string]Values{}
+			var all []Values
+			for _, k := range ageKeys {
+				rates[k] = Rate(t.MigrationAge(k), t.AgeMid(k), 1000, smooth)
+				all = append(all, rates[k])
+			}
+			for _, y := range yearsAny(all...) {
+				r := cmpRow(t, y)
+				if t.Self {
+					r["uzemi"], r["obec"] = t.Label+" (skutečnost)", false
+				}
+				for _, k := range ageKeys {
+					r[ageCol[k]] = opt(rates[k], y)
+				}
+				rows = append(rows, r)
+			}
+		}
+		bm := newChart("migrace-srovnani-odhad", cmpCols("v0", "v1", "v2", "v0_od", "v0_do", "v1_od", "v1_do", "v2_od", "v2_do"),
+			rows, chartArgs{
+				typ: "line", title: "Míra čisté migrace podle věku ve srovnání: odhad",
+				subtitle: fmt.Sprintf("Saldo migrace na 1 000 obyvatel dané věkové skupiny; u obcí odhad modelem za %d roky, u skupin skutečnost", in.Model.Window),
+				tabs:     b.Spec.Tabs, aes: b.Spec.Aes,
+				options: intervalTable(in.Model.Level, []string{"v0", "v1", "v2"},
+					[]string{"0–14 let", "15–64 let", "65+ let"}),
+				sources: []Source{srcMig, srcAge},
+				note:    in.Model.note() + " " + cmpNote})
+		charts[bm.Spec.ID] = bm
+		pairs[len(pairs)-1].CompareModel = bm.Spec.ID
+	}
 
 	return charts, pairs
+}
+
+func (m ModelInfo) note() string {
+	return fmt.Sprintf("Odhad modelem: události obce za %d roky doplněné o zkušenost srovnatelných obcí (%s), "+
+		"tím víc, čím je obec menší. Obec je v grafu i se skutečnými hodnotami. Tabulka a CSV uvádějí %.0f%% interval odhadu.",
+		m.Window, m.Prior, 100*m.Level)
+}
+
+// intervalTable: extra table columns with the bounds of the estimates.
+func intervalTable(level float64, fields, labels []string) map[string]any {
+	var cols []map[string]any
+	for i, f := range fields {
+		pct := fmt.Sprintf("%.0f %%", 100*level)
+		cols = append(cols,
+			map[string]any{"field": f + "_od", "label": "Odhad " + labels[i] + ", dolní mez " + pct, "unit": "‰"},
+			map[string]any{"field": f + "_do", "label": "Odhad " + labels[i] + ", horní mez " + pct, "unit": "‰"})
+	}
+	return map[string]any{"table": cols}
+}
+
+// yearsEst returns the sorted years present in all of es.
+func yearsEst(es ...Ests) []int {
+	vs := make([]Values, len(es))
+	for i, e := range es {
+		vs[i] = Values{}
+		for y := range e {
+			vs[i][y] = 0
+		}
+	}
+	return years(vs...)
+}
+
+func permil(e Ests, y int) any {
+	if v, ok := e[y]; ok {
+		return 1000 * v.Rate
+	}
+	return nil
+}
+func permilLo(e Ests, y int) any {
+	if v, ok := e[y]; ok {
+		return 1000 * v.Lo
+	}
+	return nil
+}
+func permilHi(e Ests, y int) any {
+	if v, ok := e[y]; ok {
+		return 1000 * v.Hi
+	}
+	return nil
 }
 
 // Datasets whose sources the dashboard cites.

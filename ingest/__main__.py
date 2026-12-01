@@ -30,8 +30,18 @@ def main(argv: list[str] | None = None) -> int:
     add("check-aggregation", "compare aggregated municipalities with ČSÚ's SO ORP figures")
     cmds.add_parser("refresh", help="refresh the current_observation view")
 
+    model = sources.add_parser("model", help="modelled rates of demographic events")
+    mcmds = model.add_subparsers(dest="command", required=True)
+    p = mcmds.add_parser("run", help="estimate the rates of every obec and store them as a model run")
+    p.add_argument("--allow-dirty", action="store_true", help="tests only: run from uncommitted code")
+    p = mcmds.add_parser("backtest", help="compare priors by how well they predict the next window")
+    p.add_argument("--window", type=int, default=3)
+
     args = parser.parse_args(argv)
     cfg = config_mod.load()
+    if args.source == "model":
+        from .model import commands as model_commands
+        return model_commands.run(args, cfg) or 0
     from .czso import commands
     return commands.run(args, cfg) or 0
 

@@ -19,6 +19,7 @@ import (
 
 	"obcevkostce/web/dash"
 	"obcevkostce/web/export"
+	"obcevkostce/web/narrative"
 	"obcevkostce/web/obce"
 	"obcevkostce/web/views"
 )
@@ -179,7 +180,7 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, views.Dashboard(info, sel, d.pairs))
+	render(w, r, views.Dashboard(info, sel, d.pairs, d.summary, d.hasModel, r.URL.Query().Get("pohled") == "odhad"))
 }
 
 // chartData serves {chart}.json and {chart}.csv for Charta.
@@ -222,9 +223,11 @@ func (a *app) chartData(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------- charts
 
 type dashData struct {
-	charts map[string]*dash.Chart
-	pairs  []dash.Pair
-	at     time.Time
+	charts   map[string]*dash.Chart
+	pairs    []dash.Pair
+	summary  narrative.Summary
+	hasModel bool
+	at       time.Time
 }
 
 // chartCache keeps computed dashboards for a while, so the page and its
@@ -310,10 +313,87 @@ func (a *app) demografie(ctx context.Context, info *obce.Info, sel []obce.Resolv
 	if in.Sources, err = obce.Sources(ctx, a.db, dash.Datasets); err != nil {
 		return nil, err
 	}
+	model, err := obce.LatestModel(ctx, a.db)
+	if err != nil {
+		return nil, err
+	}
+	var band *narrative.Band
+	if model != nil {
+		in.Model = model.Info
+		if band, err = a.modelled(ctx, info, sel, model, in.Obec, in.Peers); err != nil {
+			return nil, err
+		}
+	}
 	charts, pairs := dash.Demografie(in)
-	d := &dashData{charts: charts, pairs: pairs, at: time.Now()}
+
+	// the text compares with the first group of the selection
+	nin := narrative.Input{Subject: narrative.NewSubject(info.TypeLabel(), info.Name), Obec: in.Obec,
+		Band: band, Model: in.Model, Sources: []dash.Source{in.Sources["OBY01B01"]}}
+	for i, s := range sel {
+		if s.Kind != 'o' {
+			nin.Base, nin.BaseLabel = in.Peers[i], labels[i+1]
+			break
+		}
+	}
+	summary := narrative.Demografie(nin)
+	for id, c := range summary.Charts {
+		charts[id] = c
+	}
+	d := &dashData{charts: charts, pairs: pairs, summary: summary, hasModel: in.Obec.HasModel(), at: time.Now()}
 	a.cache.put(key, d)
 	return d, nil
+}
+
+// modelled attaches the modelled rates to the obec and the obce of the selection,
+// and returns the size band's rates for ranks.
+func (a *app) modelled(ctx context.Context, info *obce.Info, sel []obce.Resolved, model *obce.Model,
+	me *dash.Territory, peers []*dash.Territory) (*narrative.Band, error) {
+	ids := []int{info.ID}
+	for _, s := range sel {
+		if s.Kind == 'o' {
+			id, _ := strconv.Atoi(s.ID)
+			ids = append(ids, id)
+		}
+	}
+	rows, err := obce.ModelRows(ctx, a.db, model.RunID, ids)
+	if err != nil {
+		return nil, err
+	}
+	me.SetModel(rows[info.ID])
+	for i, s := range sel {
+		if s.Kind == 'o' {
+			id, _ := strconv.Atoi(s.ID)
+			peers[i].SetModel(rows[id])
+		}
+	}
+	g, ok := info.Group("velikost")
+	births := me.BirthsM()
+	if !ok || len(births) == 0 {
+		return nil, nil
+	}
+	year := 0
+	for y := range births {
+		year = max(year, y)
+	}
+	band := &narrative.Band{Label: g.Name, Self: info.ID, Year: year}
+	if band.Births, err = obce.PeerRates(ctx, a.db, model.RunID, g.ID, "czso.4355ZN", year); err != nil {
+		return nil, err
+	}
+	in, err := obce.PeerRates(ctx, a.db, model.RunID, g.ID, "czso.5403", year)
+	if err != nil {
+		return nil, err
+	}
+	out, err := obce.PeerRates(ctx, a.db, model.RunID, g.ID, "czso.5404", year)
+	if err != nil {
+		return nil, err
+	}
+	band.Migration = map[int]float64{}
+	for id, v := range in {
+		if o, ok := out[id]; ok {
+			band.Migration[id] = v - o
+		}
+	}
+	return band, nil
 }
 
 // members: HTMX fragment listing the obce of a group or custom set.
