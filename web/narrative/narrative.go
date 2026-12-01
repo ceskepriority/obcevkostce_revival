@@ -77,6 +77,9 @@ type Fact struct {
 	Chart    *dash.Chart // a chart made for this fact (nil: see ChartRef)
 	ChartRef string      // or an existing dashboard chart
 	Glosses  []string
+
+	Eye        bool   // show the eye button: the last of consecutive facts with the same chart
+	ChartTitle string // the chart's title, next to the eye
 }
 
 // ChartID is the chart the eye button opens ("" = none).
@@ -125,8 +128,27 @@ func (a Article) Plain() string {
 	return strings.Join(paras, "\n\n")
 }
 
-// finish collects the charts and the explanations the facts use.
+// SetChartTitles names the chart behind each eye, from the dashboard's charts and the fact charts.
+func (a *Article) SetChartTitles(charts map[string]*dash.Chart) {
+	for i := range a.Paragraphs {
+		for j := range a.Paragraphs[i].Facts {
+			f := &a.Paragraphs[i].Facts[j]
+			if c := charts[f.ChartID()]; c != nil {
+				f.ChartTitle = c.Spec.Title
+			}
+		}
+	}
+}
+
+// finish marks the eyes, and collects the charts and the explanations the facts use.
 func (a *Article) finish(glossary map[string]Gloss) {
+	for i := range a.Paragraphs {
+		fs := a.Paragraphs[i].Facts
+		for j := range fs {
+			id := fs[j].ChartID()
+			fs[j].Eye = id != "" && (j+1 == len(fs) || fs[j+1].ChartID() != id)
+		}
+	}
 	a.Charts = map[string]*dash.Chart{}
 	used := map[string]bool{}
 	visit := func(f Fact) {

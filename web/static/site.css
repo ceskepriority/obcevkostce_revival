@@ -43,7 +43,9 @@ details.members[open] summary { background: var(--hover); }
 .summary p { margin: 8px 0; }
 .summary .caveats { color: var(--text-muted); font-style: italic; }
 .summary .small { font-size: 12px; }
-button.eye { border: 0; background: none; padding: 0 2px; vertical-align: -1px; color: #00e; }
+button.eye { border: 0; background: none; padding: 0 2px; color: #00e; font: inherit; }
+button.eye svg { vertical-align: -1px; }
+.eye-label { font-size: 12px; text-decoration: underline dotted; margin-left: 3px; }
 button.eye.on { background: var(--hover); }
 .fact-chart { border-top: 1px dashed #000; margin-top: 8px; }
 .glossary summary { cursor: pointer; color: #00e; }

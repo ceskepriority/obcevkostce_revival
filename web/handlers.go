@@ -380,6 +380,7 @@ func (a *app) demografie(ctx context.Context, info *obce.Info, sel []obce.Resolv
 	for id, c := range summary.Charts {
 		charts[id] = c
 	}
+	summary.SetChartTitles(charts)
 	d := &dashData{charts: charts, pairs: pairs, summary: summary, hasModel: in.Obec.HasModel(), at: time.Now()}
 	a.cache.put(key, d)
 	return d, nil

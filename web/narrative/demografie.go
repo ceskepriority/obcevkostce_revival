@@ -380,8 +380,9 @@ func driver(in Input) *Fact {
 	default:
 		what = "kombinaci migrace a " + moreLess(sn, "přirozeného přírůstku", "přirozeného úbytku")
 	}
-	text := fmt.Sprintf("Změnu počtu obyvatel lze připsat %s. Přirozený přírůstek je rozdíl mezi živě narozenými "+
-		"a zemřelými, čistá migrace rozdíl mezi přistěhovalými a vystěhovalými.", what)
+	text := fmt.Sprintf("Změnu počtu obyvatel jde rozdělit na přirozený přírůstek (rozdíl mezi živě narozenými "+
+		"a zemřelými) a čistou migraci (rozdíl mezi přistěhovalými a vystěhovalými). %s lze změnu připsat %s.",
+		in.Subject.In, what)
 	return &Fact{ID: "pricina", Text: text, ChartRef: "prirustek",
 		Values: fmt.Sprintf("%d–%d: přirozený přírůstek %s, migrace %s", y0, y1, Int(sn), Int(sm))}
 }
