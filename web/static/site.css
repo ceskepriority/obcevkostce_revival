@@ -47,7 +47,8 @@ details.members[open] summary { background: var(--hover); }
 button.eye { border: 0; background: none; padding: 0 2px; color: #00e; font: inherit; }
 button.eye svg { vertical-align: -1px; }
 .eye-label { font: 12px ui-monospace, "DejaVu Sans Mono", Menlo, monospace; text-decoration: underline dotted; margin-left: 3px; }
-button.eye.on { background: var(--hover); }
+button.eye.on { background: #fff6c4; }
+button.eye:hover:not(.on) { background: #fffbe0; }
 .fact-chart { border-top: 1px dashed #000; border-bottom: 1px dashed #000; margin: 8px 0 16px; }
 .fact-chart .chart-card { margin: 12px 0; }
 .glossary summary { cursor: pointer; color: #00e; }
