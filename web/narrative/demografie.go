@@ -682,7 +682,7 @@ func ageChart(in Input) *dash.Chart {
 		Aes: []dash.Aes{{Type: "x", Field: "rok", Label: "Rok", Format: "year"},
 			{Type: "y", Field: "vek", Label: "Průměrný věk", Unit: "let"},
 			{Type: "colour", Field: "uzemi", Label: "Území"}, {Type: "highlight", Field: "obec"}},
-		Options: map[string]any{"y_zero": false}, Sources: in.Sources,
+		Options: map[string]any{"y_zero": false}, Sources: in.Sources, Census: true,
 		Note: "Skupiny: průměr obcí vážený počtem obyvatel."})
 }
 

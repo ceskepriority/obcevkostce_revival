@@ -71,7 +71,7 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 	for _, y := range years(pop) {
 		rows = append(rows, map[string]any{"rok": y, "obyvatele": pop[y]})
 	}
-	a := newChart("obyvatele", []string{"rok", "obyvatele"}, rows, chartArgs{
+	a := newChart("obyvatele", []string{"rok", "obyvatele"}, rows, chartArgs{census: true,
 		typ: "line", title: "Počet obyvatel", subtitle: "Počet obyvatel k 31. 12. daného roku",
 		aes:     []Aes{x, {Type: "y", Field: "obyvatele", Label: "Počet obyvatel"}},
 		sources: []Source{srcOby}, options: map[string]any{"y_zero": false}})
@@ -96,7 +96,7 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 			rows = append(rows, r)
 		}
 	}
-	b := newChart("obyvatele-srovnani", cmpCols("index"), rows, chartArgs{
+	b := newChart("obyvatele-srovnani", cmpCols("index"), rows, chartArgs{census: true,
 		typ: "line", title: "Vývoj počtu obyvatel ve srovnání",
 		subtitle: "Počet obyvatel k 31. 12., index (rok 2000 = 100)",
 		aes:      append([]Aes{x, {Type: "y", Field: "index", Label: "Index (2000 = 100)"}}, byTerritory...),
@@ -203,7 +203,7 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 			rows = append(rows, map[string]any{"rok": y, "skupina": ageLabel[k], "osoby": v, "podil": div(v, total, y)})
 		}
 	}
-	a = newChart("vek-skupiny", []string{"rok", "skupina", "osoby", "podil"}, rows, chartArgs{
+	a = newChart("vek-skupiny", []string{"rok", "skupina", "osoby", "podil"}, rows, chartArgs{census: true,
 		typ: "line", title: "Věkové složení", subtitle: "Obyvatelé v hlavních věkových skupinách k 31. 12.",
 		tabs: []Tab{{"pct", "Podíl"}, {"abs", "Osoby"}},
 		aes: []Aes{x, {Type: "y", Field: "podil", Label: "Podíl", Format: "percent", Tab: "pct"},
@@ -236,7 +236,7 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 			rows = append(rows, r)
 		}
 	}
-	b = newChart("vek-skupiny-srovnani", cmpCols("v0", "v1", "v2"), rows, chartArgs{
+	b = newChart("vek-skupiny-srovnani", cmpCols("v0", "v1", "v2"), rows, chartArgs{census: true,
 		typ: "line", title: "Věkové složení ve srovnání", subtitle: "Podíl obyvatel věkové skupiny k 31. 12., %",
 		tabs:    ageTabList,
 		aes:     ageAes(func(k string) string { return "Podíl " + ageLabel[k] }, "", "percent"),
@@ -271,7 +271,7 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 			rows = append(rows, map[string]any{"rok": y, "index": r.name, "hodnota": r.f(k[y], w[y], o[y])})
 		}
 	}
-	a = newChart("zavislost", []string{"rok", "index", "hodnota"}, rows, chartArgs{
+	a = newChart("zavislost", []string{"rok", "index", "hodnota"}, rows, chartArgs{census: true,
 		typ: "line", title: "Index závislosti",
 		subtitle: "Počet [dětí::0–14 let] a [seniorů::65 a více let] na 100 obyvatel " +
 			"v produktivním věku (15–64 let), k 31. 12.",
@@ -297,7 +297,7 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 		depTabs = append(depTabs, Tab{q.col, q.name})
 		depAes = append(depAes, Aes{Type: "y", Field: q.col, Label: q.name + " závislost", Tab: q.col})
 	}
-	b = newChart("zavislost-srovnani", cmpCols("celkova", "detska", "seniorska"), rows, chartArgs{
+	b = newChart("zavislost-srovnani", cmpCols("celkova", "detska", "seniorska"), rows, chartArgs{census: true,
 		typ: "line", title: "Index závislosti ve srovnání", subtitle: "Na 100 obyvatel ve věku 15–64 let, k 31. 12.",
 		tabs: depTabs, aes: append(depAes, byTerritory...),
 		sources: []Source{srcAge}, options: map[string]any{"y_zero": false}, note: depNote + " " + cmpNote})
