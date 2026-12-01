@@ -38,10 +38,10 @@ details.members[open] summary { background: var(--hover); }
 /* generated article: the readable opening of the dashboard */
 [x-cloak] { display: none !important; }
 .text { margin: 8px 0; max-width: 46rem; } /* text and the charts it opens share one column */
-.text > p { color: #222; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "DejaVu Sans", sans-serif; margin: 6px 0 14px; }
+.text > p, .text > section > p { color: #222; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "DejaVu Sans", sans-serif; margin: 6px 0 14px; }
 .text h2 { margin: 26px 0 4px; }
-.text > .text-note { font: 13px/1.45 ui-monospace, "DejaVu Sans Mono", Menlo, monospace; color: var(--text-muted); }
-.text > .caveats { color: var(--text-muted); font-style: italic; font-size: 15px; }
+.text .text-note { font: 13px/1.45 ui-monospace, "DejaVu Sans Mono", Menlo, monospace; color: var(--text-muted); }
+.text .caveats { color: var(--text-muted); font-style: italic; font-size: 15px; }
 .text-tools { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; font-size: 13px; margin: 8px 0; }
 .charts-head { margin-top: 48px; border-bottom: 3px double #000; }
 button.eye { border: 0; background: none; padding: 0 2px; color: #00e; font: inherit; }

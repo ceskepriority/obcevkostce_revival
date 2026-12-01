@@ -107,6 +107,16 @@ type Paragraph struct {
 	Facts     []Fact
 }
 
+// FirstEye is the key of the paragraph's first eye (opened by default), "" if it has none.
+func (p Paragraph) FirstEye() string {
+	for _, f := range p.Facts {
+		if f.Eye {
+			return p.ID + "/" + f.ID
+		}
+	}
+	return ""
+}
+
 // Article is the composed text.
 type Article struct {
 	Paragraphs  []Paragraph

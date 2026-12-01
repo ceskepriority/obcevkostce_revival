@@ -93,7 +93,7 @@ templ Dashboard(info *obce.Info, sel []obce.Resolved, pairs []dash.Pair, sum nar
 // chart opens under the paragraph and is drawn when first opened.
 templ Summary(art narrative.Article) {
 	if len(art.Paragraphs) > 0 {
-		<article class="text" x-data="{ open: '' }">
+		<article class="text">
 			<p class="text-note">
 				Srovnání v textu:
 				for i, c := range art.Comparators {
@@ -107,6 +107,8 @@ templ Summary(art narrative.Article) {
 				}
 			</p>
 			for _, p := range art.Paragraphs {
+				<section x-data={ fmt.Sprintf("{ open: '%s' }", p.FirstEye()) }
+					x-init="$nextTick(() => { const el = $el.querySelector(`[data-key='${open}']`); const go = () => window.showChart ? showChart(el) : setTimeout(go, 50); if (el) go() })">
 				<h2 id={ "text-" + p.ID }>{ p.Title }</h2>
 				<p>
 					for _, f := range p.Facts {
@@ -124,6 +126,7 @@ templ Summary(art narrative.Article) {
 							x-show={ fmt.Sprintf("open === '%s'", p.ID+"/"+f.ID) } x-cloak></figure>
 					}
 				}
+				</section>
 			}
 			if len(art.Caveats) > 0 {
 				<p class="caveats">
