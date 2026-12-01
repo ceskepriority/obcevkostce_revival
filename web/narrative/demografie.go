@@ -260,7 +260,10 @@ func deviations(in Input) []Fact {
 		e, b := est[y], baseRate[y]
 		p := e.ProbAbove(b)
 		conf := math.Max(p, 1-p)
-		if conf < 0.9 {
+		if conf < 0.9 { // kept with score 0, so the review table shows it
+			out = append(out, Fact{ID: ms.id + "-srovnani", Slot: SlotCompare, Score: Score{Policy: ms.policy, Reliability: 1},
+				Text: fmt.Sprintf("%s se od srovnávací skupiny (%s) výrazně neliší: odhadem %s ‰ oproti %s ‰ (pravděpodobnost, že je %s, %s).",
+					ms.noun, in.BaseLabel, Dec(1000*e.Rate, 1), Dec(1000*b, 1), moreLess(e.Rate-b, "vyšší", "nižší"), Pct(conf))})
 			continue
 		}
 		strength := "spíše"
@@ -337,7 +340,10 @@ func ranks(in Input) []Fact {
 			top = "10 % nejvyšších"
 		case q <= 0.1:
 			top = "10 % nejnižších"
-		default:
+		default: // kept with score 0, so the review table shows it
+			out = append(out, Fact{ID: r.ms.id + "-poradi", Slot: SlotCompare, Score: Score{Policy: r.ms.policy, Reliability: 1},
+				Text: fmt.Sprintf("%s je obec uprostřed skupiny „%s“: vyšší hodnotu má %s obcí.",
+					capitalize(r.ms.instr), in.Band.Label, Pct(1-q))})
 			continue
 		}
 		text := fmt.Sprintf("%s se řadí mezi %s z %s skupiny „%s“ (průměr let %d–%d).",

@@ -131,10 +131,48 @@ templ Summary(sum narrative.Summary) {
 					</dl>
 				</details>
 			}
+			if len(sum.All) > 0 {
+				<details class="all-facts">
+					<summary>Zobrazit všechna fakta ({ fmt.Sprint(len(sum.All)) })</summary>
+					<p class="muted small">
+						Skóre = váha × (odchylka + změna) × spolehlivost. Do textu jde nejlepší fakt každého slotu
+						(srovnání dva, upozornění tři), pokud má skóre aspoň { score(narrative.MinScore) } nebo se ukazuje vždy.
+					</p>
+					<div class="table-wrap">
+						<table>
+							<thead>
+								<tr><th>slot</th><th>stav</th><th class="num">skóre</th><th class="num">váha</th><th class="num">odchylka</th><th class="num">změna</th><th class="num">spolehl.</th><th>text</th></tr>
+							</thead>
+							<tbody>
+								for _, c := range sum.All {
+									<tr class={ templ.KV("used", c.Status == "použito") }>
+										<td>{ c.SlotName() }</td>
+										<td>{ c.Status }</td>
+										<td class="num">
+											if c.Always {
+												vždy
+											} else {
+												{ score(c.Score.Total()) }
+											}
+										</td>
+										<td class="num">{ score(c.Score.Policy) }</td>
+										<td class="num">{ score(c.Score.Deviation) }</td>
+										<td class="num">{ score(c.Score.Change) }</td>
+										<td class="num">{ score(c.Score.Reliability) }</td>
+										<td>{ c.Text }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</details>
+			}
 			<p class="muted small">Text je sestaven automaticky z dat ČSÚ; každé číslo najdete v grafech níže.</p>
 		</section>
 	}
 }
+
+func score(v float64) string { return narrative.Dec(v, 2) }
 
 templ eye(chart string) {
 	<button type="button" class="eye" title="zobrazit graf" aria-label="zobrazit graf"

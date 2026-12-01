@@ -50,3 +50,9 @@ button.eye.on { background: var(--hover); }
 .glossary dt { font-weight: bold; margin-top: 6px; }
 .glossary dd { margin: 0 0 0 16px; }
 .view-switch { border-left: 4px solid #ff0; padding-left: 8px; }
+.all-facts summary { cursor: pointer; color: #00e; }
+.all-facts .table-wrap { overflow-x: auto; }
+.all-facts table { border-collapse: collapse; font-size: 12px; width: 100%; }
+.all-facts th, .all-facts td { border-bottom: 1px solid #ccc; padding: 3px 6px; text-align: left; vertical-align: top; }
+.all-facts .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.all-facts tr.used td { background: #ffffd0; }

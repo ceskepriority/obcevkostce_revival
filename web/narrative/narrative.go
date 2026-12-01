@@ -65,7 +65,20 @@ type Summary struct {
 	Caveats   []Sentence
 	Glossary  []Gloss
 	Charts    map[string]*dash.Chart // charts made for facts, by id
+	All       []Candidate            // every candidate fact and what happened to it (for review)
 }
+
+// Candidate is a fact as Compose saw it.
+type Candidate struct {
+	Fact
+	Status string // "použito", "slot plný", "pod prahem", "náhradní"
+}
+
+var slotName = map[Slot]string{SlotState: "stav", SlotChange: "vývoj", SlotDriver: "příčina",
+	SlotCompare: "srovnání", SlotAge: "věk", SlotCaveat: "upozornění"}
+
+// SlotName: the Czech name of a fact's slot.
+func (f Fact) SlotName() string { return slotName[f.Slot] }
 
 // Gloss is a short explanation of how something is measured.
 type Gloss struct{ ID, Term, Text string }
@@ -88,24 +101,34 @@ func (s Summary) Plain() string {
 // Compose picks the best facts per slot. `typical` is used when no comparison fact
 // is notable enough, so the text says so instead of inflating a small difference.
 func Compose(facts []Fact, typical *Fact, glossary map[string]Gloss) Summary {
-	bySlot := map[Slot][]Fact{}
-	for _, f := range facts {
+	status := map[*Fact]string{}
+	bySlot := map[Slot][]*Fact{}
+	for i := range facts {
+		f := &facts[i]
 		if f.Always || f.Score.Total() >= MinScore {
 			bySlot[f.Slot] = append(bySlot[f.Slot], f)
+		} else {
+			status[f] = "pod prahem"
 		}
 	}
-	if len(bySlot[SlotCompare]) == 0 && typical != nil {
-		bySlot[SlotCompare] = []Fact{*typical}
+	if typical != nil {
+		if len(bySlot[SlotCompare]) == 0 {
+			bySlot[SlotCompare] = []*Fact{typical}
+		} else {
+			status[typical] = "náhradní (nepotřeba)"
+		}
 	}
 	sum := Summary{Charts: map[string]*dash.Chart{}}
 	used := map[string]bool{}
 	for slot := SlotState; slot <= SlotCaveat; slot++ {
 		fs := bySlot[slot]
 		sort.SliceStable(fs, func(i, j int) bool { return fs[i].Score.Total() > fs[j].Score.Total() })
-		if len(fs) > slotLimit[slot] {
-			fs = fs[:slotLimit[slot]]
-		}
-		for _, f := range fs {
+		for i, f := range fs {
+			if i >= slotLimit[slot] {
+				status[f] = "slot plný"
+				continue
+			}
+			status[f] = "použito"
 			s := Sentence{ID: f.ID, Text: f.Text, ChartID: f.ChartRef}
 			if f.Chart != nil {
 				s.ChartID = f.Chart.Spec.ID
@@ -126,5 +149,26 @@ func Compose(facts []Fact, typical *Fact, glossary map[string]Gloss) Summary {
 			}
 		}
 	}
+	all := facts
+	if typical != nil {
+		all = append(append([]Fact{}, facts...), *typical)
+	}
+	for i := range all {
+		f := &all[i]
+		st := status[f]
+		if i == len(facts) && typical != nil {
+			st = status[typical]
+		} else if i < len(facts) {
+			st = status[&facts[i]]
+		}
+		sum.All = append(sum.All, Candidate{Fact: *f, Status: st})
+	}
+	sort.SliceStable(sum.All, func(i, j int) bool {
+		a, b := sum.All[i], sum.All[j]
+		if a.Slot != b.Slot {
+			return a.Slot < b.Slot
+		}
+		return a.Score.Total() > b.Score.Total()
+	})
 	return sum
 }
