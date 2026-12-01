@@ -109,3 +109,19 @@ func TestDemografieSmallObec(t *testing.T) {
 		t.Error("fact charts missing")
 	}
 }
+
+func TestOneEyePerChartPerParagraph(t *testing.T) {
+	a := Article{Paragraphs: []Paragraph{{Facts: []Fact{
+		{ID: "a", ChartRef: "pop"}, {ID: "b", ChartRef: "cmp"}, {ID: "c", ChartRef: "pop"}, {ID: "d"},
+	}}}}
+	a.finish(nil)
+	var eyes []string
+	for _, f := range a.Paragraphs[0].Facts {
+		if f.Eye {
+			eyes = append(eyes, f.ID)
+		}
+	}
+	if got := strings.Join(eyes, ","); got != "b,c" {
+		t.Errorf("eyes on %s, want b,c", got)
+	}
+}
