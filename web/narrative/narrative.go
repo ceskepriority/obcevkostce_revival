@@ -57,9 +57,10 @@ func NewComparator(label, groupType string, t *dash.Territory, taken map[string]
 type Verdict int
 
 const (
-	Similar Verdict = iota
-	Higher
-	Lower
+	Similar   Verdict = iota // practically the same
+	Higher                   // higher, beyond chance
+	Lower                    // lower, beyond chance
+	Uncertain                // a gap too big to call similar but within chance; Lean says which way
 )
 
 // Cmp is the obec against one comparator on one measure.
@@ -70,6 +71,8 @@ type Cmp struct {
 	Strong   bool    // "výrazně"
 	Interest float64 // how notable, for ordering (e.g. certainty, or difference in standard errors)
 	Test     string  // what decided it, for the review table
+	Lean     Verdict // for Uncertain: Higher or Lower
+	Show     string  // the comparator's value as the text quotes it ("5,3 ‰")
 }
 
 // Fact is one sentence (or two) of the article with what it rests on.
@@ -263,7 +266,32 @@ func Phrase(cmps []Cmp, f Forms) string {
 	if len(same) > 0 {
 		parts = append(parts, f.Similar+" "+join(same, " i "))
 	}
-	return join(parts, " a ")
+	text := join(parts, " a ")
+	// gaps within chance: which way, with the values, and a warning
+	var unsure []string
+	for _, v := range []Verdict{Higher, Lower} {
+		var names []string
+		for _, c := range sorted(cmps) {
+			if c.Verdict == Uncertain && c.Lean == v {
+				names = append(names, fmt.Sprintf("%s (%s)", c.With.Loc, c.Show))
+			}
+		}
+		if len(names) > 0 {
+			word := f.Higher
+			if v == Lower {
+				word = f.Lower
+			}
+			unsure = append(unsure, word+" než "+join(names, " i "))
+		}
+	}
+	if len(unsure) > 0 {
+		u := join(unsure, " a ") + ", u obce této velikosti to ale může být náhoda"
+		if text == "" {
+			return u
+		}
+		return text + "; " + u
+	}
+	return text
 }
 
 func sorted(cmps []Cmp) []Cmp {
@@ -288,6 +316,9 @@ func (c Cmp) String() string {
 	v := map[Verdict]string{Similar: "≈", Higher: ">", Lower: "<"}[c.Verdict]
 	if c.Strong {
 		v += v
+	}
+	if c.Verdict == Uncertain {
+		v = "?" + map[Verdict]string{Higher: ">", Lower: "<"}[c.Lean]
 	}
 	return fmt.Sprintf("%s %s (%s)", v, c.With.Short, c.Test)
 }

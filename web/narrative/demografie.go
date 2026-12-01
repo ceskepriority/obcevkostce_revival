@@ -46,11 +46,13 @@ func Glossary(m dash.ModelInfo) map[string]Gloss {
 		"odhad": {"odhad", "Porodnost, úmrtnost, migrace", fmt.Sprintf("U menších obcí kolísá počet narozených, "+
 			"zemřelých i stěhování náhodou. Míry obce jsou proto odhady za %d roky, doplněné o zkušenost srovnatelných obcí "+
 			"(%s); u velkých obcí se téměř neliší od skutečnosti. „Vyšší/nižší“ znamená, že rozdíl je skutečný "+
-			"s pravděpodobností přes 90 %%, „výrazně“ přes 97,5 %%.", window(m), m.Prior)},
+			"s pravděpodobností přes 90 %%, „výrazně“ přes 97,5 %%; „srovnatelná“ rozdíl pod 1 ‰ (u migrace 2 ‰). "+
+			"Větší, ale nepotvrzený rozdíl text uvádí s poznámkou, že může jít o náhodu.", window(m), m.Prior)},
 		"promile": {"promile", "‰ (promile)", "Počet událostí za rok na 1 000 obyvatel."},
 		"podil": {"podil", "Věk: více/méně, starší/mladší", "U podílů věkových skupin, průměrného věku a indexu " +
 			"závislosti je rozdíl uveden, jen když je větší než dvojnásobek toho, co by u obce této velikosti způsobila náhoda, " +
-			"a zároveň aspoň 1 procentní bod (1 rok, 2 body indexu). „Výrazně“: aspoň 5 bodů (3 roky, 8 bodů indexu)."},
+			"a zároveň aspoň 1 procentní bod (1 rok, 2 body indexu). „Výrazně“: aspoň 5 bodů (3 roky, 8 bodů indexu). " +
+			"Rozdíl nad tuto hranici, ale v mezích náhody text uvádí s poznámkou, že může jít o náhodu."},
 		"srovnani": {"srovnani", "Srovnání", "Text porovnává obec se skupinami ve výběru srovnání nahoře; " +
 			"změníte je tlačítkem „změnit srovnání“."},
 	}
@@ -204,7 +206,13 @@ func stockCmp(in Input, own, se, min, strong float64, value func(t *dash.Territo
 		d := own - v
 		cmp := Cmp{With: c, Value: v, Interest: math.Abs(d) / math.Max(se, 1e-9),
 			Test: fmt.Sprintf("%s vs %s, 2σ = %s", unit(own), unit(v), unit(2*se))}
-		if math.Abs(d) >= min && math.Abs(d) > 2*se {
+		cmp.Show = unit(v)
+		switch {
+		case math.Abs(d) < min:
+			cmp.Verdict = Similar
+		case math.Abs(d) <= 2*se:
+			cmp.Verdict, cmp.Lean = Uncertain, verdict(d > 0)
+		default:
 			cmp.Verdict, cmp.Strong = verdict(d > 0), math.Abs(d) >= strong
 		}
 		out = append(out, cmp)
@@ -513,17 +521,18 @@ func naturalRecent(in Input) *Fact {
 // rateMeasure: a rate compared through the model.
 type rateMeasure struct {
 	id, noun, def string
+	margin        float64 // ‰: a smaller gap is "srovnatelná", a bigger one uncertain unless proven
 	forms         Forms
 	est           func(t *dash.Territory) dash.Ests
 	raw           func(t *dash.Territory) dash.Values
 }
 
 var (
-	birthRate = rateMeasure{"porodnost", "Porodnost", "živě narození na 1 000 obyvatel",
+	birthRate = rateMeasure{"porodnost", "Porodnost", "živě narození na 1 000 obyvatel", 1,
 		Forms{"vyšší", "nižší", "srovnatelná", false}, (*dash.Territory).BirthsM, (*dash.Territory).Births}
-	deathRate = rateMeasure{"umrtnost", "Úmrtnost", "zemřelí na 1 000 obyvatel",
+	deathRate = rateMeasure{"umrtnost", "Úmrtnost", "zemřelí na 1 000 obyvatel", 1,
 		Forms{"vyšší", "nižší", "srovnatelná", false}, (*dash.Territory).DeathsM, (*dash.Territory).Deaths}
-	migRate = rateMeasure{"migrace", "Saldo migrace", "přistěhovalí minus vystěhovalí na 1 000 obyvatel",
+	migRate = rateMeasure{"migrace", "Saldo migrace", "přistěhovalí minus vystěhovalí na 1 000 obyvatel", 2,
 		Forms{"vyšší", "nižší", "srovnatelné", false}, (*dash.Territory).MigrationM, (*dash.Territory).Migration}
 )
 
@@ -569,10 +578,15 @@ func rateCmps(in Input, m rateMeasure, e dash.Est, y int) []Cmp {
 		}
 		p := e.ProbAbove(r)
 		conf := math.Max(p, 1-p)
-		cmp := Cmp{With: c, Value: r, Interest: conf,
+		cmp := Cmp{With: c, Value: r, Interest: conf, Show: Dec(1000*r, 1) + "\u00a0‰",
 			Test: fmt.Sprintf("%s vs %s ‰, P(vyšší) = %s", Dec(1000*e.Rate, 1), Dec(1000*r, 1), Pct(p))}
-		if conf > 0.9 {
+		switch {
+		case conf > 0.9:
 			cmp.Verdict, cmp.Strong = verdict(p > 0.5), conf > 0.975
+		case 1000*math.Abs(e.Rate-r) < m.margin:
+			cmp.Verdict = Similar
+		default:
+			cmp.Verdict, cmp.Lean = Uncertain, verdict(e.Rate > r)
 		}
 		out = append(out, cmp)
 	}
@@ -655,7 +669,7 @@ func averageAge(in Input) *Fact {
 	cmps := stockCmp(in, own, se, 1, 3, func(t *dash.Territory) (float64, bool) {
 		v, ok := t.Get(avgAge, nil)[y]
 		return v, ok
-	}, func(v float64) string { return Dec(v, 1) + " r." })
+	}, func(v float64) string { return years1(v) })
 	text := fmt.Sprintf("Obyvatelé mají průměrný věk %s", years1(own))
 	if len(cmps) > 0 {
 		text += " – populace je tedy " + Phrase(cmps, Forms{"starší", "mladší", "přibližně stejně stará jako", true})
@@ -739,7 +753,7 @@ func ageCompare(in Input) *Fact {
 		var notable []Cmp
 		for i, c := range cmps {
 			cmps[i].Test = g.who + ": " + c.Test
-			if c.Verdict != Similar {
+			if c.Verdict == Higher || c.Verdict == Lower {
 				notable = append(notable, c)
 				if c.Interest > best {
 					tab, best = tabOf[g.age], c.Interest
@@ -758,9 +772,9 @@ func ageCompare(in Input) *Fact {
 	if len(clauses) == 0 {
 		var where []string
 		for _, c := range in.Comparators {
-			where = append(where, c.Loc)
+			where = append(where, c.Gen)
 		}
-		text = fmt.Sprintf("Podíly dětí, lidí v produktivním věku i seniorů jsou podobné jako %s.", join(where, " i "))
+		text = fmt.Sprintf("Podíly dětí, lidí v produktivním věku i seniorů se výrazně neliší od %s.", join(where, " i "))
 	} else {
 		text = fmt.Sprintf("%s má %s.", in.Subject.Short, join(clauses, " a "))
 	}

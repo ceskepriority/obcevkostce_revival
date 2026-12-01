@@ -163,7 +163,7 @@ templ allFacts(art narrative.Article) {
 	<details class="all-facts">
 		<summary>Zobrazit všechna fakta</summary>
 		<p class="muted small">
-			Srovnání: ≈ srovnatelné, &gt; / &lt; vyšší / nižší, dvojitě „výrazně“. Míry (porodnost, úmrtnost, migrace):
+			Srovnání: ≈ srovnatelné, &gt; / &lt; vyšší / nižší, dvojitě „výrazně“, ?&gt; / ?&lt; nepotvrzený rozdíl. Míry (porodnost, úmrtnost, migrace):
 			P = pravděpodobnost, že je míra obce vyšší (rozdíl od 90 %, výrazný od 97,5 %). Věk a závislost: rozdíl
 			musí být větší než 2σ, tedy dvojnásobek náhodného kolísání u obce této velikosti.
 		</p>
@@ -192,7 +192,7 @@ templ factRow(para string, f narrative.Fact) {
 		<td>{ f.Values }</td>
 		<td>
 			for _, c := range f.Cmps {
-				<div class={ templ.KV("hit", c.Verdict != narrative.Similar) }>{ c.String() }</div>
+				<div class={ templ.KV("hit", c.Verdict == narrative.Higher || c.Verdict == narrative.Lower), templ.KV("unsure", c.Verdict == narrative.Uncertain) }>{ c.String() }</div>
 			}
 		</td>
 		<td>{ f.Text }</td>

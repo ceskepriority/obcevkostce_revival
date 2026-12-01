@@ -170,3 +170,20 @@ func TestTrendCompare(t *testing.T) {
 		}
 	}
 }
+
+func TestPhraseHedgesUnprovenGaps(t *testing.T) {
+	taken := map[string]bool{}
+	orp := NewComparator("SO ORP X", "SO ORP", nil, taken)
+	band := NewComparator("Obce", "velikost", nil, taken)
+	cr := NewComparator("Česko", "stát", nil, taken)
+	f := Forms{"vyšší", "nižší", "srovnatelné", false}
+	got := Phrase([]Cmp{
+		{With: orp, Verdict: Similar},
+		{With: band, Verdict: Uncertain, Lean: Lower, Show: "3,8 ‰", Interest: 0.73},
+		{With: cr, Verdict: Uncertain, Lean: Lower, Show: "5,3 ‰", Interest: 0.8},
+	}, f)
+	want := "srovnatelné s ORP; nižší než v ČR (5,3 ‰) i v podobně velkých obcích (3,8 ‰), u obce této velikosti to ale může být náhoda"
+	if got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}

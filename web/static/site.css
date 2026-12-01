@@ -61,5 +61,6 @@ button.eye:hover:not(.on) { background: #fffbe0; }
 .all-facts th, .all-facts td { border-bottom: 1px solid #ccc; padding: 3px 6px; text-align: left; vertical-align: top; }
 .all-facts .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .all-facts .hit { background: #ffffd0; }
+.all-facts .unsure { background: #f0f0f0; }
 a.button { display: inline-block; border: 1px solid #000; background: #ddd; color: #000; padding: 0 6px; text-decoration: none; }
 a.button:hover { background: var(--hover); }

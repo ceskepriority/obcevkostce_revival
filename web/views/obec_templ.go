@@ -813,7 +813,7 @@ func allFacts(art narrative.Article) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "<details class=\"all-facts\"><summary>Zobrazit všechna fakta</summary><p class=\"muted small\">Srovnání: ≈ srovnatelné, &gt; / &lt; vyšší / nižší, dvojitě „výrazně“. Míry (porodnost, úmrtnost, migrace): P = pravděpodobnost, že je míra obce vyšší (rozdíl od 90 %, výrazný od 97,5 %). Věk a závislost: rozdíl musí být větší než 2σ, tedy dvojnásobek náhodného kolísání u obce této velikosti.</p><div class=\"table-wrap\"><table><thead><tr><th>odstavec</th><th>fakt</th><th>čísla</th><th>srovnání</th><th>text</th></tr></thead> <tbody>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 66, "<details class=\"all-facts\"><summary>Zobrazit všechna fakta</summary><p class=\"muted small\">Srovnání: ≈ srovnatelné, &gt; / &lt; vyšší / nižší, dvojitě „výrazně“, ?&gt; / ?&lt; nepotvrzený rozdíl. Míry (porodnost, úmrtnost, migrace): P = pravděpodobnost, že je míra obce vyšší (rozdíl od 90 %, výrazný od 97,5 %). Věk a závislost: rozdíl musí být větší než 2σ, tedy dvojnásobek náhodného kolísání u obce této velikosti.</p><div class=\"table-wrap\"><table><thead><tr><th>odstavec</th><th>fakt</th><th>čísla</th><th>srovnání</th><th>text</th></tr></thead> <tbody>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -908,7 +908,7 @@ func factRow(para string, f narrative.Fact) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				var templ_7745c5c3_Var47 = []any{templ.KV("hit", c.Verdict != narrative.Similar)}
+				var templ_7745c5c3_Var47 = []any{templ.KV("hit", c.Verdict == narrative.Higher || c.Verdict == narrative.Lower), templ.KV("unsure", c.Verdict == narrative.Uncertain)}
 				templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_ElementWriter, templ_7745c5c3_Var47...)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -943,7 +943,7 @@ func factRow(para string, f narrative.Fact) templ.Component {
 			var templ_7745c5c3_Var49 string
 			templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(c.String())
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `views/obec.templ`, Line: 195, Col: 79}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `views/obec.templ`, Line: 195, Col: 164}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
 			if templ_7745c5c3_Err != nil {
