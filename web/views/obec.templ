@@ -52,6 +52,7 @@ templ Dashboard(info *obce.Info, sel []obce.Resolved, pairs []dash.Pair, sum nar
 		@Facts(info)
 		@Selection(info, sel)
 		@Summary(sum)
+		<h2 class="charts-head">Grafy</h2>
 		<p class="muted">
 			Obsah:
 			for _, p := range pairs {
@@ -87,19 +88,13 @@ templ Dashboard(info *obce.Info, sel []obce.Resolved, pairs []dash.Pair, sum nar
 	}
 }
 
-// Summary: the generated article. Each sentence with a chart has an eye button that
-// opens the chart under its paragraph; the chart is drawn when first opened.
+// Summary: the generated article, the opening text of the dashboard. Each view (chart,
+// tab, split) has an eye button on the last sentence of the paragraph that uses it; the
+// chart opens under the paragraph and is drawn when first opened.
 templ Summary(art narrative.Article) {
 	if len(art.Paragraphs) > 0 {
-		<section class="summary" x-data="{ open: '' }">
-			<div class="summary-head">
-				<h2>Demografie v kostce</h2>
-				<button type="button" class="copy" data-text={ art.Plain() }
-					x-data="{ done: false }"
-					@click="copySummary($el).then(() => { done = true; setTimeout(() => done = false, 2000) })"
-					x-text="done ? 'zkopírováno' : 'zkopírovat text'">zkopírovat text</button>
-			</div>
-			<p class="muted small">
+		<article class="text" x-data="{ open: '' }">
+			<p class="text-note">
 				Srovnání v textu:
 				for i, c := range art.Comparators {
 					if i > 0 {
@@ -112,6 +107,7 @@ templ Summary(art narrative.Article) {
 				}
 			</p>
 			for _, p := range art.Paragraphs {
+				<h2 id={ "text-" + p.ID }>{ p.Title }</h2>
 				<p>
 					for _, f := range p.Facts {
 						<span id={ "fakt-" + f.ID }>{ f.Text }</span>
@@ -124,6 +120,7 @@ templ Summary(art narrative.Article) {
 				for _, f := range p.Facts {
 					if f.Eye {
 						<figure class="fact-chart" data-lazy-chart={ f.ChartID() } data-key={ p.ID + "/" + f.ID }
+							data-tab={ fmt.Sprint(f.TabIndex) } data-facet={ fmt.Sprint(f.ChartFacet) }
 							x-show={ fmt.Sprintf("open === '%s'", p.ID+"/"+f.ID) } x-cloak></figure>
 					}
 				}
@@ -135,6 +132,13 @@ templ Summary(art narrative.Article) {
 					}
 				</p>
 			}
+			<div class="text-tools">
+				<button type="button" class="copy" data-text={ art.Plain() }
+					x-data="{ done: false }"
+					@click="copySummary($el).then(() => { done = true; setTimeout(() => done = false, 2000) })"
+					x-text="done ? 'zkopírováno' : 'zkopírovat text'">zkopírovat text</button>
+				<span class="muted">Text je sestaven automaticky z dat ČSÚ; každé číslo najdete v grafech níže.</span>
+			</div>
 			if len(art.Glossary) > 0 {
 				<details class="glossary">
 					<summary>Jak to měříme</summary>
@@ -147,8 +151,7 @@ templ Summary(art narrative.Article) {
 				</details>
 			}
 			@allFacts(art)
-			<p class="muted small">Text je sestaven automaticky z dat ČSÚ; každé číslo najdete v grafech níže.</p>
-		</section>
+		</article>
 	}
 }
 

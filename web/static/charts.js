@@ -9,9 +9,13 @@ configure({
 });
 renderAll();
 
-// Charts of the summary are drawn when first opened (a hidden figure has no width).
-window.showChart = (el) => {
+// Charts of the text are drawn when first opened (a hidden figure has no width), then
+// switched to the view the sentence is about: data-tab = position of the tab, data-facet.
+window.showChart = async (el) => {
   if (!el || el.dataset.drawn) return;
   el.dataset.drawn = "1";
-  renderChart(el, el.dataset.lazyChart);
+  await renderChart(el, el.dataset.lazyChart);
+  const tab = +el.dataset.tab;
+  if (tab > 0) el.querySelectorAll(".chart-switch .chart-tab")[tab]?.click();
+  if (el.dataset.facet === "true") el.querySelector(".chart-facet-toggle")?.click();
 };

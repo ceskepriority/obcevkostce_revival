@@ -87,6 +87,13 @@ same type is named by its label.
 - "saldo zemřelých a živě narozených" is reordered to read naturally.
 - The rank uses the first region of the selection (ORP for small obce, kraj from 5 000).
 
+**Layout and charts.** The article is the opening text of the dashboard (a heading per paragraph,
+a proportional font); the chart gallery follows under "Grafy". A fact can name the view of its chart:
+`ChartTab` (a tab id of the spec) and `ChartFacet` (split into small multiples; the chart needs
+`options.facet`). Within a paragraph each view gets one eye, on the last sentence that uses it, labelled
+with the chart title and tab. The view is applied by `showChart` in `web/static/charts.js`, which clicks
+Charta's own tab and facet buttons after rendering; a Charta option for the initial state would be cleaner.
+
 **Review.** "Zobrazit všechna fakta" lists every fact with its numbers and each comparison with the test
 that decided it.
 

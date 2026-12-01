@@ -383,7 +383,7 @@ func driver(in Input) *Fact {
 	text := fmt.Sprintf("Změnu počtu obyvatel jde rozdělit na přirozený přírůstek (rozdíl mezi živě narozenými "+
 		"a zemřelými) a čistou migraci (rozdíl mezi přistěhovalými a vystěhovalými). %s lze změnu připsat %s.",
 		in.Subject.In, what)
-	return &Fact{ID: "pricina", Text: text, ChartRef: "prirustek",
+	return &Fact{ID: "pricina", Text: text, ChartRef: "prirustek", ChartTab: "abs",
 		Values: fmt.Sprintf("%d–%d: přirozený přírůstek %s, migrace %s", y0, y1, Int(sn), Int(sm))}
 }
 
@@ -407,7 +407,7 @@ func naturalRecent(in Input) *Fact {
 		text = fmt.Sprintf("V posledních letech (%d–%d) převažují %s, v průměru o %s ročně.",
 			y-w+1, y, moreLess(diff, "narození nad zemřelými", "zemřelí nad narozenými"), round1(math.Abs(diff)))
 	}
-	return &Fact{ID: "narozeni-zemreli", Text: text, ChartRef: "prirustek",
+	return &Fact{ID: "narozeni-zemreli", Text: text, ChartRef: "prirustek", ChartTab: "abs",
 		Values: fmt.Sprintf("narozeno %s, zemřelo %s za %d roky", Int(sb), Int(sd), w)}
 }
 
@@ -614,7 +614,8 @@ func ageCounts(in Input) *Fact {
 	text := fmt.Sprintf("%s %s v produktivním věku 15–64 let (%s), %s v dětském věku 0–14 let (%s) a %s v důchodovém věku 65+ (%s).",
 		Count(w, "obyvatel", "obyvatelé", "obyvatel"), Plural(w, "je", "jsou", "je"), Pct(w/n),
 		Int(k), Pct(k/n), Int(o), Pct(o/n))
-	return &Fact{ID: "vekove-skupiny", Text: text, ChartRef: "vek-skupiny", Values: fmt.Sprintf("k 31. 12. %d", y)}
+	return &Fact{ID: "vekove-skupiny", Text: text, ChartRef: "vek-skupiny", ChartTab: "abs", ChartFacet: true,
+		Values: fmt.Sprintf("k 31. 12. %d", y)}
 }
 
 func ageCompare(in Input) *Fact {
@@ -627,6 +628,8 @@ func ageCompare(in Input) *Fact {
 	}
 	var clauses []string
 	var all []Cmp
+	tab, best := "", 0.0
+	tabOf := map[string]string{kidsAge: "v0", workAge: "v1", oldAge: "v2"} // dash's tab ids
 	for _, g := range groups {
 		p := in.Obec.AgeEnd(g.age)[y] / n
 		se := math.Sqrt(p * (1 - p) / n)
@@ -639,6 +642,9 @@ func ageCompare(in Input) *Fact {
 			cmps[i].Test = g.who + ": " + c.Test
 			if c.Verdict != Similar {
 				notable = append(notable, c)
+				if c.Interest > best {
+					tab, best = tabOf[g.age], c.Interest
+				}
 			}
 		}
 		all = append(all, cmps...)
@@ -659,7 +665,8 @@ func ageCompare(in Input) *Fact {
 	} else {
 		text = fmt.Sprintf("%s má %s.", in.Subject.Short, join(clauses, " a "))
 	}
-	return &Fact{ID: "vekove-srovnani", Text: text, Cmps: all, ChartRef: "vek-skupiny-srovnani", Glosses: []string{"podil"}}
+	return &Fact{ID: "vekove-srovnani", Text: text, Cmps: all, ChartRef: "vek-skupiny-srovnani", ChartTab: tab,
+		Glosses: []string{"podil"}}
 }
 
 // ---------------------------------------------------------------- 4. dependency
@@ -738,7 +745,8 @@ func dependencyCompare(in Input) *Fact {
 		return nil
 	}
 	text := "Index závislosti je " + Phrase(cmps, Forms{"vyšší", "nižší", "srovnatelný", false}) + "."
-	return &Fact{ID: "zavislost-srovnani", Text: text, Cmps: cmps, ChartRef: "zavislost-srovnani", Glosses: []string{"podil"}}
+	return &Fact{ID: "zavislost-srovnani", Text: text, Cmps: cmps, ChartRef: "zavislost-srovnani", ChartTab: "celkova",
+		Glosses: []string{"podil"}}
 }
 
 // ---------------------------------------------------------------- caveats

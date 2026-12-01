@@ -209,7 +209,7 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 		aes: []Aes{x, {Type: "y", Field: "podil", Label: "Podíl", Format: "percent", Tab: "pct"},
 			{Type: "y", Field: "osoby", Label: "Počet obyvatel", Tab: "abs"},
 			{Type: "colour", Field: "skupina", Label: "Věková skupina"}},
-		sources: []Source{srcAge}, options: map[string]any{"palette": agePalett}})
+		sources: []Source{srcAge}, options: map[string]any{"palette": agePalett, "facet": true}})
 
 	var ageTabList []Tab
 	for _, k := range ageTabs {

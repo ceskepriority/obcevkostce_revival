@@ -74,12 +74,23 @@ type Fact struct {
 	Text     string
 	Values   string      // the numbers behind it, for the review table
 	Cmps     []Cmp       // comparisons, if any
-	Chart    *dash.Chart // a chart made for this fact (nil: see ChartRef)
-	ChartRef string      // or an existing dashboard chart
-	Glosses  []string
+	Chart      *dash.Chart // a chart made for this fact (nil: see ChartRef)
+	ChartRef   string      // or an existing dashboard chart
+	ChartTab   string      // the tab the chart opens on ("" = its first)
+	ChartFacet bool        // open the chart split into small multiples
+	Glosses    []string
 
-	Eye        bool   // show the eye button: the last fact of the paragraph with this chart
-	ChartTitle string // the chart's title, next to the eye
+	Eye        bool   // show the eye button: the last fact of the paragraph with this view
+	ChartTitle string // the chart's title (and tab), next to the eye
+	TabIndex   int    // position of ChartTab among the chart's tabs, -1 = none
+}
+
+// View identifies what the eye shows: the chart, its tab and whether it is split.
+func (f Fact) View() string {
+	if f.ChartID() == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s|%s|%t", f.ChartID(), f.ChartTab, f.ChartFacet)
 }
 
 // ChartID is the chart the eye button opens ("" = none).
@@ -128,13 +139,28 @@ func (a Article) Plain() string {
 	return strings.Join(paras, "\n\n")
 }
 
-// SetChartTitles names the chart behind each eye, from the dashboard's charts and the fact charts.
+// SetChartTitles names the view behind each eye from the charts (the dashboard's and the
+// fact charts) and finds the position of its tab.
 func (a *Article) SetChartTitles(charts map[string]*dash.Chart) {
 	for i := range a.Paragraphs {
 		for j := range a.Paragraphs[i].Facts {
 			f := &a.Paragraphs[i].Facts[j]
-			if c := charts[f.ChartID()]; c != nil {
-				f.ChartTitle = c.Spec.Title
+			f.TabIndex = -1
+			c := charts[f.ChartID()]
+			if c == nil {
+				continue
+			}
+			f.ChartTitle = c.Spec.Title
+			for k, t := range c.Spec.Tabs {
+				if t.ID == f.ChartTab {
+					f.TabIndex = k
+					if k > 0 || f.ChartFacet {
+						f.ChartTitle += ": " + t.Label
+					}
+				}
+			}
+			if f.ChartFacet {
+				f.ChartTitle += " (rozděleně)"
 			}
 		}
 	}
@@ -143,17 +169,17 @@ func (a *Article) SetChartTitles(charts map[string]*dash.Chart) {
 // finish marks the eyes, and collects the charts and the explanations the facts use.
 func (a *Article) finish(glossary map[string]Gloss) {
 	for i := range a.Paragraphs {
-		// one eye per chart in a paragraph: on the last sentence that uses it
+		// one eye per view in a paragraph: on the last sentence that uses it
 		fs := a.Paragraphs[i].Facts
 		last := map[string]int{}
 		for j := range fs {
-			if id := fs[j].ChartID(); id != "" {
-				last[id] = j
+			if v := fs[j].View(); v != "" {
+				last[v] = j
 			}
 		}
 		for j := range fs {
-			id := fs[j].ChartID()
-			fs[j].Eye = id != "" && last[id] == j
+			v := fs[j].View()
+			fs[j].Eye = v != "" && last[v] == j
 		}
 	}
 	a.Charts = map[string]*dash.Chart{}
