@@ -25,9 +25,10 @@ type Input struct {
 
 // Ranks of the obec by population.
 type Ranks struct {
-	Region           *Comparator // the region ranked in (ORP, okres or kraj of the selection); nil = none
-	RegionRank, RegN int
-	CRRank, CRN      int
+	Region              *Comparator // the region ranked in (ORP, okres or kraj of the selection); nil = none
+	RegionRank, RegN    int
+	CRRank, CRN         int
+	ChangeRank, ChangeN int // by relative change since the first year, in the region (1 = largest growth)
 }
 
 const (
@@ -275,44 +276,142 @@ func trend(in Input) *Fact {
 	return &Fact{ID: "trend", Text: text, Values: fmt.Sprintf("%s → %s", Int(p0), Int(p1)), ChartRef: "obyvatele-srovnani"}
 }
 
+// trendClass: how the obec's long-term change relates to a comparator's.
+type trendClass int
+
+const (
+	tSimilar    trendClass = iota
+	tFaster                // the same direction, more of it
+	tSlower                // the same direction, less of it
+	tOpposite              // one grows, the other shrinks
+	tCompStable            // the comparator hardly changed, the obec did
+	tOwnStable             // the obec hardly changed, the comparator did
+)
+
+// classifyTrend compares relative changes over the same years (0.05 = +5 %).
+// Similar: a gap below max(3 p.b., 30 % of the comparator's change); much: a gap of 10 p.b. or more.
+func classifyTrend(own, comp float64) (c trendClass, much bool) {
+	gap := math.Abs(own - comp)
+	if gap < math.Max(0.03, 0.3*math.Abs(comp)) {
+		return tSimilar, false
+	}
+	much = gap >= 0.10
+	switch {
+	case math.Abs(own) < 0.01:
+		return tOwnStable, much
+	case math.Abs(comp) < 0.01:
+		return tCompStable, much
+	case (own > 0) != (comp > 0):
+		return tOpposite, much
+	case math.Abs(own) > math.Abs(comp):
+		return tFaster, much
+	}
+	return tSlower, much
+}
+
+// changed: "přibylo 6,3 %" / "ubylo 2,5 %".
+func changed(share float64) string {
+	return moreLess(share, "přibylo ", "ubylo ") + Pct(math.Abs(share))
+}
+
+// trendCompare: how the long-term change of the obec compares with its region (the first region,
+// custom set or ČR of the selection), with ČR when it tells a different story, and the obec's rank
+// in the region when it is among the 10 % fastest growing or shrinking. The size band is left out:
+// its trend since 2000 is biased by bands being defined by today's population.
 func trendCompare(in Input) *Fact {
 	y0, y1, p0, p1, ok := longChange(in.Obec)
 	if !ok {
 		return nil
 	}
-	ownShare := (p1 - p0) / p0
-	own := direction(ownShare)
-	var same, other []string
-	var cmps []Cmp
-	for _, c := range in.Comparators {
+	own := (p1 - p0) / p0
+	change := func(c *Comparator) (float64, bool) {
 		pop := c.T.Pop()
 		b0, b1 := pop[y0], pop[y1]
-		if b0 == 0 || b1 == 0 {
-			continue
-		}
-		share := (b1 - b0) / b0
-		item := fmt.Sprintf("%s (%s)", c.Loc, SignedPct(share))
-		cmp := Cmp{With: c, Value: share, Test: fmt.Sprintf("směr %s vs %s", SignedPct(ownShare), SignedPct(share))}
-		if direction(share) == own {
-			same = append(same, item)
-		} else {
-			other = append(other, item)
-			cmp.Verdict, cmp.Interest = verdict(ownShare > share), 1
-		}
-		cmps = append(cmps, cmp)
+		return (b1 - b0) / b0, b0 > 0 && b1 > 0
 	}
-	var text string
-	switch {
-	case len(cmps) == 0:
+	var anchor, cr *Comparator
+	for _, typ := range []string{"SO ORP", "okres", "kraj", "skupina", "stát"} {
+		for _, c := range in.Comparators {
+			if c.Type == typ && anchor == nil {
+				anchor = c
+			}
+		}
+	}
+	for _, c := range in.Comparators {
+		if c.Type == "stát" {
+			cr = c
+		}
+	}
+	if anchor == nil {
 		return nil
-	case len(other) == 0:
-		text = fmt.Sprintf("To odpovídá dlouhodobému vývoji %s.", join(same, " i "))
-	case len(same) == 0:
-		text = fmt.Sprintf("To je v rozporu s dlouhodobým vývojem %s.", join(other, " i "))
-	default:
-		text = fmt.Sprintf("To odpovídá dlouhodobému vývoji %s, ale ne %s.", join(same, " i "), join(other, " ani "))
 	}
-	return &Fact{ID: "trend-srovnani", Text: text, Cmps: cmps, ChartRef: "obyvatele-srovnani", Glosses: []string{"srovnani"}}
+	a, ok := change(anchor)
+	if !ok {
+		return nil
+	}
+	cls, much := classifyTrend(own, a)
+	verb := moreLess(own, "přibývá", "ubývá")
+	strong := map[bool]string{true: "výrazně ", false: ""}[much]
+	var text string
+	switch cls {
+	case tSimilar:
+		text = fmt.Sprintf("Podobný vývoj má i %s (%s)", anchor.Nom, SignedPct(a))
+	case tFaster, tSlower:
+		text = fmt.Sprintf("Obyvatel tu %s %s%s než %s (%s)", verb, strong,
+			map[trendClass]string{tFaster: "rychleji", tSlower: "pomaleji"}[cls], anchor.Loc, SignedPct(a))
+	case tOpposite:
+		text = fmt.Sprintf("Obyvatel tu %s, zatímco %s %s", verb, anchor.Loc, changed(a))
+	case tCompStable:
+		text = fmt.Sprintf("Obyvatel tu %s, zatímco %s se jejich počet téměř nezměnil (%s)", verb, anchor.Loc, SignedPct(a))
+	case tOwnStable:
+		text = fmt.Sprintf("Zatímco %s za stejnou dobu %s, tady se počet obyvatel téměř nezměnil", anchor.Loc, changed(a))
+	}
+	verdict := func(cls trendClass, comp float64) Verdict {
+		if cls == tSimilar {
+			return Similar
+		}
+		return verdict(own > comp)
+	}
+	cmps := []Cmp{{With: anchor, Value: a, Verdict: verdict(cls, a), Strong: much,
+		Test: fmt.Sprintf("%s vs %s, rozdíl %s p. b.", SignedPct(own), SignedPct(a), Dec(100*math.Abs(own-a), 1))}}
+
+	// ČR, when it tells a different story than the anchor
+	if cr != nil && cr != anchor {
+		if c, ok := change(cr); ok {
+			crCls, crMuch := classifyTrend(own, c)
+			cmps = append(cmps, Cmp{With: cr, Value: c, Verdict: verdict(crCls, c), Strong: crMuch,
+				Test: fmt.Sprintf("%s vs %s, rozdíl %s p. b.", SignedPct(own), SignedPct(c), Dec(100*math.Abs(own-c), 1))})
+			if crCls != cls {
+				switch {
+				case crCls == tSimilar:
+					text += fmt.Sprintf(", podobně jako v celé ČR (%s)", SignedPct(c))
+				case math.Abs(c) < 0.01:
+					text += fmt.Sprintf("; v celé ČR se počet obyvatel téměř nezměnil (%s)", SignedPct(c))
+				case math.Abs(own) < 0.01 || (own > 0) != (c > 0):
+					text += "; v celé ČR naopak " + changed(c)
+				case math.Abs(c) < math.Abs(own):
+					text += "; v celé ČR " + moreLess(c, "přibylo jen ", "ubylo jen ") + Pct(math.Abs(c))
+				default:
+					text += "; v celé ČR " + moreLess(c, "přibylo dokonce ", "ubylo dokonce ") + Pct(math.Abs(c))
+				}
+			}
+		}
+	}
+	text += "."
+
+	values := fmt.Sprintf("%d–%d", y0, y1)
+	if r := in.Ranks; r != nil && r.Region != nil && r.ChangeN >= 20 {
+		q := float64(r.ChangeRank-1) / float64(r.ChangeN-1) // 0 = the largest growth
+		switch {
+		case q <= 0.1 && own > 0.01:
+			text += fmt.Sprintf(" Patří tak k 10\u00a0%% obcí %s, kde počet obyvatel rostl nejrychleji.", r.Region.Gen)
+		case q >= 0.9 && own < -0.01:
+			text += fmt.Sprintf(" Patří tak k 10\u00a0%% obcí %s, kde počet obyvatel klesal nejrychleji.", r.Region.Gen)
+		}
+		values += fmt.Sprintf("; pořadí změny %d/%d", r.ChangeRank, r.ChangeN)
+	}
+	return &Fact{ID: "trend-srovnani", Text: text, Cmps: cmps, Values: values,
+		ChartRef: "obyvatele-srovnani", Glosses: []string{"srovnani"}}
 }
 
 func recent(in Input) *Fact {

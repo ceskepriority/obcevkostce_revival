@@ -93,7 +93,7 @@ func TestDemografieSmallObec(t *testing.T) {
 	for _, want := range []string{
 		"V obci Ves žije 618 obyvatel – jde o 3. největší obec v ORP (z 30) a 1 500. největší v ČR (z 6 258).",
 		"Počet obyvatel dlouhodobě roste",
-		"To je v rozporu s dlouhodobým vývojem v ORP",
+		"Obyvatel tu přibývá, zatímco v ORP ubylo 1,2\u00a0%.",
 		"je 12,5 ‰ – výrazně vyšší než v ORP.",
 		"průměrný věk 40,5\u00a0roku – populace je tedy mladší než v ORP",
 		"Obec má výrazně víc dětí než v ORP",
@@ -123,5 +123,50 @@ func TestOneEyePerChartPerParagraph(t *testing.T) {
 	}
 	if got := strings.Join(eyes, ","); got != "b,c" {
 		t.Errorf("eyes on %s, want b,c", got)
+	}
+}
+
+// popOnly: a territory with just its population in 2000 and 2025.
+func popOnly(label string, self bool, p0, p1 float64) *dash.Territory {
+	return dash.NewTerritory(label, self, []dash.Row{
+		{Indicator: "czso.2406K", Year: 2000, Value: p0}, {Indicator: "czso.2406K", Year: 2025, Value: p1}})
+}
+
+func TestTrendCompare(t *testing.T) {
+	for _, c := range []struct {
+		name                string
+		own, region, cr     float64 // change since 2000
+		regionType          string
+		changeRank, changeN int
+		want, notWant       string
+	}{
+		{"much faster, ČR opposite, bottom decile", -0.16, -0.025, 0.063, "kraj", 340, 354,
+			"Obyvatel tu ubývá výrazně rychleji než v kraji (−2,5\u00a0%); v celé ČR naopak přibylo 6,3\u00a0%. " +
+				"Patří tak k 10\u00a0% obcí kraje, kde počet obyvatel klesal nejrychleji.", ""},
+		{"similar, ČR says the same", -0.03, -0.025, -0.02, "SO ORP", 15, 30,
+			"Podobný vývoj má i ORP (−2,5\u00a0%).", "ČR"},
+		{"opposite, similar to ČR", 0.05, -0.02, 0.06, "kraj", 100, 300,
+			"Obyvatel tu přibývá, zatímco v kraji ubylo 2\u00a0%, podobně jako v celé ČR (+6\u00a0%).", "Patří"},
+		{"slower", -0.04, -0.12, -0.12, "okres", 10, 80,
+			"Obyvatel tu ubývá pomaleji než v okrese (−12\u00a0%).", "ČR"},
+	} {
+		taken := map[string]bool{}
+		region := NewComparator("Region", c.regionType, popOnly("Region", false, 100000, 100000*(1+c.region)), taken)
+		cr := NewComparator("Česko", "stát", popOnly("Česko", false, 1e7, 1e7*(1+c.cr)), taken)
+		band := NewComparator("Obce", "velikost", popOnly("Obce", false, 1000, 1500), taken)
+		in := Input{Obec: popOnly("Obec", true, 10000, 10000*(1+c.own)),
+			Comparators: []*Comparator{region, band, cr},
+			Ranks:       &Ranks{Region: region, ChangeRank: c.changeRank, ChangeN: c.changeN}}
+		f := trendCompare(in)
+		if f == nil || !strings.Contains(f.Text, c.want) {
+			t.Errorf("%s: got %q\nwant %q", c.name, f.Text, c.want)
+			continue
+		}
+		if c.notWant != "" && strings.Contains(f.Text, c.notWant) {
+			t.Errorf("%s: %q should not mention %q", c.name, f.Text, c.notWant)
+		}
+		if strings.Contains(f.Text, "podobně velkých") {
+			t.Errorf("%s: the size band is left out: %q", c.name, f.Text)
+		}
 	}
 }

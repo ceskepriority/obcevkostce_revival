@@ -421,6 +421,9 @@ func (a *app) ranks(ctx context.Context, info *obce.Info, cmps []*narrative.Comp
 			if r.RegionRank, r.RegN, err = obce.PopRank(ctx, a.db, groupOf[c], info.ID); err != nil {
 				return nil, err
 			}
+			if r.ChangeRank, r.ChangeN, err = obce.PopChangeRank(ctx, a.db, groupOf[c], info.ID); err != nil {
+				return nil, err
+			}
 			r.Region = c
 			break
 		}

@@ -20,6 +20,8 @@ import (
 type Comparator struct {
 	Label string // full name: "SO ORP Nové Město na Moravě"
 	Short string // in the text: "ORP"
+	Nom   string // as a subject: "ORP", "kraj", "ČR"
+	Gen   string // "obcí ORP / okresu / kraje"
 	Loc   string // "v ORP"
 	Ins   string // "s ORP"
 	Type  string // group type (kraj, SO ORP, velikost, stát …) or "skupina"
@@ -32,18 +34,20 @@ func NewComparator(label, groupType string, t *dash.Territory, taken map[string]
 	c := &Comparator{Label: label, Type: groupType, T: t}
 	switch groupType {
 	case "SO ORP":
-		c.Short, c.Loc, c.Ins = "ORP", "v ORP", "s ORP"
+		c.Short, c.Gen, c.Loc, c.Ins = "ORP", "ORP", "v ORP", "s ORP"
 	case "okres":
-		c.Short, c.Loc, c.Ins = "okres", "v okrese", "s okresem"
+		c.Short, c.Gen, c.Loc, c.Ins = "okres", "okresu", "v okrese", "s okresem"
 	case "kraj":
-		c.Short, c.Loc, c.Ins = "kraj", "v kraji", "s krajem"
+		c.Short, c.Gen, c.Loc, c.Ins = "kraj", "kraje", "v kraji", "s krajem"
 	case "velikost":
-		c.Short, c.Loc, c.Ins = "podobně velké obce", "v podobně velkých obcích", "s podobně velkými obcemi"
+		c.Short, c.Gen, c.Loc, c.Ins = "podobně velké obce", "podobně velkých obcí", "v podobně velkých obcích", "s podobně velkými obcemi"
 	case "stát":
-		c.Short, c.Loc, c.Ins = "ČR", "v ČR", "s ČR"
+		c.Short, c.Gen, c.Loc, c.Ins = "ČR", "ČR", "v ČR", "s ČR"
 	}
+	c.Nom = c.Short
 	if c.Short == "" || taken[c.Short] {
 		c.Short, c.Loc, c.Ins = "„"+label+"“", "ve skupině „"+label+"“", "se skupinou „"+label+"“"
+		c.Nom, c.Gen = "skupina „"+label+"“", "skupiny „"+label+"“"
 	}
 	taken[c.Short] = true
 	return c
@@ -70,10 +74,10 @@ type Cmp struct {
 
 // Fact is one sentence (or two) of the article with what it rests on.
 type Fact struct {
-	ID       string
-	Text     string
-	Values   string      // the numbers behind it, for the review table
-	Cmps     []Cmp       // comparisons, if any
+	ID         string
+	Text       string
+	Values     string      // the numbers behind it, for the review table
+	Cmps       []Cmp       // comparisons, if any
 	Chart      *dash.Chart // a chart made for this fact (nil: see ChartRef)
 	ChartRef   string      // or an existing dashboard chart
 	ChartTab   string      // the tab the chart opens on ("" = its first)

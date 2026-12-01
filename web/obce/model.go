@@ -92,3 +92,25 @@ func PopRank(ctx context.Context, db *pgxpool.Pool, groupID string, id int) (ran
 		WHERE g.group_id = $1`, groupID, id).Scan(&rank, &n)
 	return
 }
+
+// PopChangeRank: the obec's rank by the relative change of its population between the
+// first and the last year of the data (1 = the largest growth) among the obce of a group,
+// and how many obce were ranked; n = 0 when the obec itself has no change to rank.
+func PopChangeRank(ctx context.Context, db *pgxpool.Pool, groupID string, id int) (rank, n int, err error) {
+	err = db.QueryRow(ctx, `
+		WITH p AS (
+			SELECT c.municipality_id, lower(c.period) AS d, c.value
+			FROM current_observation c JOIN series s USING (series_key)
+			WHERE s.series_id = 'czso.2406K'),
+		b AS (SELECT min(d) AS d0, max(d) AS d1 FROM p),
+		ch AS (
+			SELECT a.municipality_id, z.value / a.value - 1 AS r
+			FROM p a JOIN p z USING (municipality_id), b
+			WHERE a.d = b.d0 AND z.d = b.d1 AND a.value > 0),
+		own AS (SELECT r FROM ch WHERE municipality_id = $2)
+		SELECT count(*) FILTER (WHERE ch.r > (SELECT r FROM own))::int + 1,
+		       CASE WHEN EXISTS (SELECT 1 FROM own) THEN count(*)::int ELSE 0 END
+		FROM ch JOIN municipality_group_member g USING (municipality_id)
+		WHERE g.group_id = $1`, groupID, id).Scan(&rank, &n)
+	return
+}
