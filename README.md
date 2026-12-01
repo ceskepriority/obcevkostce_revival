@@ -86,6 +86,3 @@ Excel export: an Info sheet with a linked table of contents, then a sheet per th
 indicator and breakdown (a row per period, a column per territory). Themes marked `compact`
 (land use, one year per indicator) are a single table with a row per indicator. `/clenove/{item}`
 lists the obce of a group or custom set (the "(?)" next to it).
-
-The demo (`demo/build.py`) uses the same Charta checkout: serve the repository root
-(`python -m http.server 8000`) and open `/demo/`.

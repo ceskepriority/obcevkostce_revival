@@ -31,7 +31,7 @@ type Source struct {
 	URL     string `json:"url"`
 }
 
-// Spec is the {id}.json of a chart, as write_chart() in demo/build.py writes it.
+// Spec is the {id}.json of a chart, as Charta reads it.
 type Spec struct {
 	ID          string         `json:"id"`
 	Data        string         `json:"data"`

@@ -2,7 +2,7 @@ package dash
 
 import "fmt"
 
-// The demografie dashboard: a port of demo/build.py. Each chart of the obec is
+// The demografie dashboard. Each chart of the obec is
 // followed by its comparison with the selected territories, one line each.
 
 const smooth = 3 // years in the trailing moving average of rates
