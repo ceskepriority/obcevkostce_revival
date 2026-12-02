@@ -372,7 +372,7 @@ func trendCompare(in Input) *Fact {
 	case tCompStable:
 		text = fmt.Sprintf("Obyvatel tu %s, zatímco %s se jejich počet téměř nezměnil (%s)", verb, anchor.Loc, SignedPct(a))
 	case tOwnStable:
-		text = fmt.Sprintf("Zatímco %s za stejnou dobu %s, tady se počet obyvatel téměř nezměnil", anchor.Loc, changed(a))
+		text = fmt.Sprintf("Zatímco %s %s obyvatel, v obci se počet obyvatel téměř nezměnil", anchor.Loc, changed(a))
 	}
 	verdict := func(cls trendClass, comp float64) Verdict {
 		if cls == tSimilar {

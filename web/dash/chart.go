@@ -95,7 +95,7 @@ func newChart(id string, cols []string, rows []map[string]any, a chartArgs) *Cha
 			ann = append(ann, prev...)
 		}
 		for _, y := range censusYears {
-			ann = append(ann, map[string]any{"x": y, "label": "sčítání", "align": "bottom"})
+			ann = append(ann, map[string]any{"x": y, "label": "Sčítání", "align": "bottom"})
 		}
 		opts["annotations"] = ann
 		a.note = strings.TrimSpace(censusNote + " " + a.note)

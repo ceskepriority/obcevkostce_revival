@@ -43,7 +43,7 @@ func TestPhraseNamesEveryComparatorStrongestFirst(t *testing.T) {
 		{With: cr, Verdict: Higher, Strong: true, Interest: 0.99},
 		{With: band, Verdict: Similar},
 	}, Forms{"vyšší", "nižší", "srovnatelná", false})
-	if want := "výrazně vyšší než v ČR, vyšší než v ORP a srovnatelná s podobně velkými obcemi"; got != want {
+	if want := "výrazně vyšší než v ČR, vyšší než v SO ORP a srovnatelná s podobně velkými obcemi"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -91,12 +91,12 @@ func TestDemografieSmallObec(t *testing.T) {
 		Model: dash.ModelInfo{Window: 3, Level: 0.9, Prior: "srovnatelné obce"}})
 	text := a.Plain()
 	for _, want := range []string{
-		"V obci Ves žije 618 obyvatel – jde o 3. největší obec v ORP (z 30) a 1 500. největší v ČR (z 6 258).",
+		"V obci Ves žije 618 obyvatel – jde o 3. největší obec v SO ORP (z 30) a 1 500. největší v ČR (z 6 258).",
 		"Počet obyvatel dlouhodobě roste",
-		"Obyvatel tu přibývá, zatímco v ORP ubylo 1,2\u00a0%.",
-		"je 12,5 ‰ – výrazně vyšší než v ORP.",
-		"průměrný věk 40,5\u00a0roku – populace je tedy mladší než v ORP",
-		"Obec má výrazně víc dětí než v ORP",
+		"Obyvatel tu přibývá, zatímco v SO ORP ubylo 1,2\u00a0%.",
+		"je 12,5 ‰ – výrazně vyšší než v SO ORP.",
+		"průměrný věk 40,5\u00a0roku – populace je tedy mladší než v SO ORP",
+		"Obec má výrazně víc dětí než v SO ORP",
 		"převažují narození nad zemřelými, v průměru o 2 ročně",
 		"Index závislosti je",
 		"V malé obci",
@@ -144,11 +144,13 @@ func TestTrendCompare(t *testing.T) {
 			"Obyvatel tu ubývá výrazně rychleji než v kraji (−2,5\u00a0%); v celé ČR naopak přibylo 6,3\u00a0%. " +
 				"Patří tak k 10\u00a0% obcí kraje, kde počet obyvatel klesal nejrychleji.", ""},
 		{"similar, ČR says the same", -0.03, -0.025, -0.02, "SO ORP", 15, 30,
-			"Podobný vývoj má i ORP (−2,5\u00a0%).", "ČR"},
+			"Podobný vývoj má i SO ORP (−2,5\u00a0%).", "ČR"},
 		{"opposite, similar to ČR", 0.05, -0.02, 0.06, "kraj", 100, 300,
 			"Obyvatel tu přibývá, zatímco v kraji ubylo 2\u00a0%, podobně jako v celé ČR (+6\u00a0%).", "Patří"},
 		{"slower", -0.04, -0.12, -0.12, "okres", 10, 80,
 			"Obyvatel tu ubývá pomaleji než v okrese (−12\u00a0%).", "ČR"},
+		{"own stable", 0.002, -0.043, -0.04, "SO ORP", 15, 30,
+			"Zatímco v SO ORP ubylo 4,3\u00a0% obyvatel, v obci se počet obyvatel téměř nezměnil", "tady"},
 	} {
 		taken := map[string]bool{}
 		region := NewComparator("Region", c.regionType, popOnly("Region", false, 100000, 100000*(1+c.region)), taken)
@@ -182,7 +184,7 @@ func TestPhraseHedgesUnprovenGaps(t *testing.T) {
 		{With: band, Verdict: Uncertain, Lean: Lower, Show: "3,8 ‰", Interest: 0.73},
 		{With: cr, Verdict: Uncertain, Lean: Lower, Show: "5,3 ‰", Interest: 0.8},
 	}, f)
-	want := "srovnatelné s ORP; nižší než v ČR (5,3 ‰) i v podobně velkých obcích (3,8 ‰), u obce této velikosti to ale může být náhoda"
+	want := "srovnatelné se SO ORP; nižší než v ČR (5,3 ‰) i v podobně velkých obcích (3,8 ‰), u obce této velikosti to ale může být náhoda"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}

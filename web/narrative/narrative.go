@@ -19,11 +19,11 @@ import (
 // Comparator is a territory the text compares with, and how Czech names it.
 type Comparator struct {
 	Label string // full name: "SO ORP Nové Město na Moravě"
-	Short string // in the text: "ORP"
-	Nom   string // as a subject: "ORP", "kraj", "ČR"
-	Gen   string // "obcí ORP / okresu / kraje"
-	Loc   string // "v ORP"
-	Ins   string // "s ORP"
+	Short string // in the text: "SO ORP"
+	Nom   string // as a subject: "SO ORP", "kraj", "ČR"
+	Gen   string // "obcí SO ORP / okresu / kraje"
+	Loc   string // "v SO ORP"
+	Ins   string // "se SO ORP"
 	Type  string // group type (kraj, SO ORP, velikost, stát …) or "skupina"
 	T     *dash.Territory
 }
@@ -34,7 +34,7 @@ func NewComparator(label, groupType string, t *dash.Territory, taken map[string]
 	c := &Comparator{Label: label, Type: groupType, T: t}
 	switch groupType {
 	case "SO ORP":
-		c.Short, c.Gen, c.Loc, c.Ins = "ORP", "ORP", "v ORP", "s ORP"
+		c.Short, c.Gen, c.Loc, c.Ins = "SO ORP", "SO ORP", "v SO ORP", "se SO ORP"
 	case "okres":
 		c.Short, c.Gen, c.Loc, c.Ins = "okres", "okresu", "v okrese", "s okresem"
 	case "kraj":
@@ -230,7 +230,7 @@ type Forms struct {
 	SimilarLoc    bool // Similar takes the locative ("jako v ČR") instead of the instrumental ("s ČR")
 }
 
-// Phrase: "výrazně vyšší než v ČR, vyšší než v ORP a srovnatelná s podobně velkými obcemi".
+// Phrase: "výrazně vyšší než v ČR, vyšší než v SO ORP a srovnatelná s podobně velkými obcemi".
 // Every comparator is named; differences come first, the strongest first.
 func Phrase(cmps []Cmp, f Forms) string {
 	groups := []struct {

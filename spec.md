@@ -95,4 +95,31 @@ Parent Group (FK Group) -- for eg. ORP <- Okres <- Kraj
 Group ID (FK Group) 
 Muncipality ID (FK Municipality)
 
+## Narativy
 
+### Demografie
+
+Šablona textu, který generuje `web/narrative/demografie.go` (jedna funkce na fakt).
+
+V_OBCI <- V obci / Ve městě / V městysi / Ve statutárním městě / V krajském městě / V Praze
+OBEC <- Obec / Město / Městys
+O <- Jméno obce
+X <- Údaj
+REGION <- první skupina ve srovnání typu ORP / okres / kraj (výchozí: ORP pro obce do 5 000 obyvatel, kraj od 5 000)
+SROVNÁNÍ <- všechny skupiny ve výběru srovnání (výchozí: REGION, podobně velké obce, ČR); vždy aspoň jedna, jinak ČR. V textu se jmenují rolí: „v SO ORP / v okrese / v kraji / v podobně velkých obcích / v ČR“; jednotlivé obce ve výběru se do textu nepromítají
+[[...]] <- fakt
+{a|b|c} <- varianta podle dat
+
+Srovnávací věta jmenuje všechny skupiny SROVNÁNÍ, nejdřív rozdíly (nejsilnější první), pak shodu: „výrazně vyšší než v ČR, vyšší než v SO ORP a srovnatelná s podobně velkými obcemi“. Rozdíl rozhoduje test: u porodnosti, úmrtnosti a migrace odhad modelem (rozdíl při pravděpodobnosti nad 90 %, „výrazně“ nad 97,5 %); u věkových podílů, průměrného věku a indexu závislosti rozdíl větší než dvojnásobek náhodného kolísání (2σ) a zároveň aspoň 1 p. b. / 1 rok / 2 body („výrazně“ od 5 p. b. / 3 let / 8 bodů).
+
+V_OBCI O žije X obyvatel – jde o {největší | X. největší} obec v REGIONU (z X) a X. největší v ČR (z X). Počet obyvatel {dlouhodobě roste | dlouhodobě klesá | zůstává dlouhodobě stabilní (změna do ±2 %)}: od roku [první rok] {přibylo | ubylo} X obyvatel (±X %). {Podobný vývoj má i REGION (±X %) | Obyvatel tu ubývá/přibývá {výrazně} rychleji/pomaleji než v REGIONU (±X %) | Obyvatel tu ubývá/přibývá, zatímco v REGIONU přibylo/ubylo X % | Obyvatel tu ubývá/přibývá, zatímco v REGIONU se jejich počet téměř nezměnil (±X %) | Zatímco v REGIONU za stejnou dobu přibylo/ubylo X %, tady se počet obyvatel téměř nezměnil}{, podobně jako v celé ČR (±X %) | ; v celé ČR naopak přibylo/ubylo X % | ; v celé ČR přibylo/ubylo jen X % | ; v celé ČR přibylo/ubylo dokonce X %} (ČR jen když vychází jinak než REGION; podobně velké obce se tu neuvádějí – jejich vývoj od roku 2000 zkresluje zařazení podle dnešní velikosti). {Patří tak k 10 % obcí REGIONU, kde počet obyvatel rostl/klesal nejrychleji.} (jen v horní/dolní desetině). Podobný = rozdíl pod 3 p. b. (nebo pod 30 % změny REGIONU), výrazně = rozdíl aspoň 10 p. b. V posledních letech {se trend zrychlil | se trend zpomalil | se trend obrátil | trend pokračuje | se růst/pokles zastavil | zůstává počet obyvatel stabilní}: od roku [t − 5] {přibylo | ubylo} X obyvatel (±X %).
+
+Změnu počtu obyvatel jde rozdělit na přirozený přírůstek (rozdíl mezi živě narozenými a zemřelými) a čistou migraci (rozdíl mezi přistěhovalými a vystěhovalými). V O lze změnu připsat {hlavně přirozenému přírůstku | hlavně přirozenému úbytku | hlavně migraci | kombinaci migrace a přirozeného přírůstku/úbytku}. Přirozený přírůstek je rozdíl mezi živě narozenými a zemřelými, čistá migrace rozdíl mezi přistěhovalými a vystěhovalými. V posledních letech ([t − 2]–[t]) {převažují narození nad zemřelými | převažují zemřelí nad narozenými}, v průměru o X ročně. Porodnost (živě narození na 1 000 obyvatel) je X ‰ – [[srovnání]]. Úmrtnost (zemřelí na 1 000 obyvatel) je X ‰ – [[srovnání]]. V posledních letech se do obce ročně přistěhuje v průměru X lidí a odstěhuje X; saldo migrace je X ‰ – [[srovnání]].
+
+Obyvatelé mají průměrný věk X let – populace je tedy {starší než | mladší než | přibližně stejně stará jako} [[srovnání]]. Obyvatelstvo dlouhodobě {stárne | mládne} – průměrný věk se od roku [první rok] {zvýšil | snížil} o X roku. X obyvatel je v produktivním věku 15–64 let (X %), X v dětském věku 0–14 let (X %) a X v důchodovém věku 65+ (X %). OBEC má {víc | méně} {dětí | lidí v produktivním věku | seniorů} než [[srovnání]] (jen rozdíly; bez rozdílů: „Podíly dětí, lidí v produktivním věku i seniorů jsou podobné jako v …“).
+
+Pro ekonomiku je důležitý **index závislosti**, který říká, kolik závislých osob (dětí a seniorů) připadá na 100 osob v produktivním věku. V_OBCI připadá na 100 obyvatel produktivního věku X dětí a X seniorů, celkový index závislosti je tedy X. Index se dlouhodobě {zvyšuje | snižuje} – od roku [první rok] {vzrostl | klesl} o X bodů. Trend lze připsat hlavně tomu, že {přibylo | ubylo} {seniorů | dětí}. Index závislosti je [[srovnání]].
+
+Upozornění (jen když platí): malá obec (pod 1 000 obyvatel) – míry jsou odhady za 3 roky; skok v roce 2021 – navázání na sčítání lidu; skok v migraci 2022 – započítání uprchlíků z Ukrajiny s dočasnou ochranou.
+
+Odchylky od původního návrhu: „úhrnná porodnost“ znamená úhrnnou plodnost (počet dětí na ženu), kterou nemáme – text proto uvádí porodnost na 1 000 obyvatel. Pořadí podle velikosti se počítá v REGIONU a v ČR.
