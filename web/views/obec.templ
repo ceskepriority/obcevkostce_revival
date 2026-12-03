@@ -2,6 +2,7 @@ package views
 
 import (
 	"fmt"
+	"strings"
 
 	"obcevkostce/web/narrative"
 	"obcevkostce/web/obce"
@@ -158,17 +159,6 @@ templ ViewSwitch(raw bool) {
 templ Summary(art narrative.Article) {
 	if len(art.Paragraphs) > 0 {
 		<article class="text">
-			if len(art.Glossary) > 0 {
-				<details class="glossary" id="jak-to-merime">
-					<summary>Jak to měříme</summary>
-					<dl>
-						for _, g := range art.Glossary {
-							<dt>{ g.Term }</dt>
-							<dd>{ g.Text }</dd>
-						}
-					</dl>
-				</details>
-			}
 			for _, p := range art.Paragraphs {
 				<section class="text-row">
 					<h2 id={ "text-" + p.ID }>{ p.Title }</h2>
@@ -205,6 +195,19 @@ templ Summary(art narrative.Article) {
 						{ f.Text }{ " " }
 					}
 				</p>
+			}
+			if len(art.Glossary) > 0 {
+				<details class="glossary" id="jak-to-merime">
+					<summary>Jak to měříme</summary>
+					<div class="glossary-body">
+						for _, g := range art.Glossary {
+							<h3 id={ "jak-" + g.ID }>{ g.Term }</h3>
+							for _, t := range strings.Split(g.Text, "\n\n") {
+								<p>{ t }</p>
+							}
+						}
+					</div>
+				</details>
 			}
 		</article>
 	}

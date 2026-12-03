@@ -120,8 +120,10 @@ func (d Doc) Docx(w io.Writer) error {
 	if len(d.Glossary) > 0 {
 		para("Heading1", "Jak to měříme", "")
 		for _, t := range d.Glossary {
-			fmt.Fprintf(&body, `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">%s: </w:t></w:r><w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p>`,
-				esc(t.Term), esc(t.Text))
+			fmt.Fprintf(&body, `<w:p><w:pPr><w:keepNext/><w:spacing w:before="160" w:after="40"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>`, esc(t.Term))
+			for _, s := range strings.Split(t.Text, "\n\n") {
+				para("Normal", s, "")
+			}
 		}
 	}
 	if d.Footer != "" {

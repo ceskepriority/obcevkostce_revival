@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/go-pdf/fpdf"
 )
@@ -99,8 +100,11 @@ func (d Doc) PDF(w io.Writer) error {
 		p.Ln(1)
 		for _, t := range d.Glossary {
 			text(9.5, "B", 0, 5, t.Term)
-			text(9.5, "", 34, 5, t.Text)
-			p.Ln(2)
+			for _, s := range strings.Split(t.Text, "\n\n") {
+				text(9.5, "", 34, 5, s)
+				p.Ln(1.5)
+			}
+			p.Ln(1)
 		}
 	}
 	if d.Footer != "" {

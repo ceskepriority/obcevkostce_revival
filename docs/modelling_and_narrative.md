@@ -69,7 +69,12 @@ If the selection has no group, ČR is added, so there is always at least one. Ea
 from a test, and `Phrase` names all of them, differences first and the strongest first:
 "výrazně vyšší než v ČR, vyšší než v ORP a srovnatelná s podobně velkými obcemi".
 - Rates (births, deaths, net migration): the obec's modelled rate against the group's observed rate
-  over the same 3 years. Different if P > 90 %, "výrazně" if > 97.5 %. Without a model run, a Poisson
+  over the same 3 years, three outcomes. Different if P > 90 %, "výrazně" if > 97.5 %. "Srovnatelná"
+  only if the obec's *own* data (no prior; variance φ·(y + ½)/E², φ recovered from the stored
+  posterior) put the true rate within ±1 ‰ (migration ±2 ‰) of the group with P > 90 %: an
+  equivalence test, so that shrinkage cannot make a village look "the same". Otherwise "statisticky
+  se neliší", with "na spolehlivé srovnání je … příliš málo" when no group could be told and the
+  obec's data could not show closeness even in principle. Without a model run, a Poisson
   approximation of the observed rate is used instead.
 - Stocks (age shares, average age, dependency index): exact counts, but a small obec's shares wobble.
   Different only if the gap is above 2 standard errors (binomial; ≈ 22 years / √N for average age) and

@@ -10,7 +10,6 @@ const smooth = 3 // years in the trailing moving average of rates
 var (
 	ageKeys   = []string{"0 - 14 let", "15 - 64 let", "65 a více let"}
 	ageLabel  = map[string]string{"0 - 14 let": "0–14 let", "15 - 64 let": "15–64 let", "65 a více let": "65 a více let"}
-	ageTabs   = []string{"15 - 64 let", "65 a více let", "0 - 14 let"} // order of age-group tabs in comparison charts
 	ageCol    = map[string]string{"0 - 14 let": "v0", "15 - 64 let": "v1", "65 a více let": "v2"}
 	agePalett = []string{"#6250d6", "#eb6834", "#0f9aa8"} // age groups: apart from the growth chart's blue/red
 )
@@ -129,9 +128,10 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 		for _, s := range []struct {
 			name string
 			v    Values
-		}{{"Živě narození", births}, {"Zemřelí", deaths}} {
+			sign float64
+		}{{"Živě narození", births, 1}, {"Zemřelí", deaths, -1}} {
 			if v, ok := s.v[y]; ok {
-				rows = append(rows, map[string]any{"rok": y, "udalost": s.name, "pocet": v})
+				rows = append(rows, map[string]any{"rok": y, "udalost": s.name, "pocet": s.sign * v})
 			}
 		}
 	}
@@ -140,9 +140,10 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 		for _, s := range []struct {
 			name string
 			v    Values
-		}{{"Přistěhovalí", arr}, {"Vystěhovalí", dep}} {
+			sign float64
+		}{{"Přistěhovalí", arr, 1}, {"Vystěhovalí", dep, -1}} {
 			if v, ok := s.v[y]; ok {
-				rows = append(rows, map[string]any{"rok": y, "smer": s.name, "stehovani": v})
+				rows = append(rows, map[string]any{"rok": y, "smer": s.name, "stehovani": s.sign * v})
 			}
 		}
 	}
@@ -151,16 +152,18 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 		subtitle: "Změna počtu obyvatel rozdělená na [přirozený přírůstek::Živě narození − zemřelí] " +
 			"a [čistou migraci::Přistěhovalí − vystěhovalí]",
 		tabs: []Tab{{ID: "abs", Label: "Osoby"}, {ID: "pct", Label: "% obyvatel"},
-			{ID: "udalosti", Label: "Přirozený přírůstek", Type: "line"}, {ID: "stehovani", Label: "Migrace", Type: "line"}},
+			{ID: "udalosti", Label: "Přirozený přírůstek"}, {ID: "stehovani", Label: "Migrace"}},
 		aes: []Aes{x, {Type: "y", Field: "osoby", Label: "Změna", Unit: "os.", Tab: "abs"},
 			{Type: "y", Field: "podil", Label: "Změna", Format: "percent", Tab: "pct"},
 			{Type: "fill", Field: "slozka", Label: "Složka", Tab: "abs", Colours: partColours},
 			{Type: "fill", Field: "slozka", Label: "Složka", Tab: "pct", Colours: partColours},
-			{Type: "y", Field: "pocet", Label: "Počet za rok", Unit: "os.", Tab: "udalosti"},
-			{Type: "colour", Field: "udalost", Label: "Událost", Tab: "udalosti", Colours: flowColours},
-			{Type: "y", Field: "stehovani", Label: "Počet za rok", Unit: "os.", Tab: "stehovani"},
-			{Type: "colour", Field: "smer", Label: "Stěhování", Tab: "stehovani", Colours: flowColours}},
-		sources: []Source{srcOby}, note: "Podíl = změna / počet obyvatel k 1. 7."})
+			{Type: "y", Field: "pocet", Label: "Osoby za rok", Unit: "os.", Tab: "udalosti"},
+			{Type: "fill", Field: "udalost", Label: "Událost", Tab: "udalosti", Colours: flowColours},
+			{Type: "y", Field: "stehovani", Label: "Osoby za rok", Unit: "os.", Tab: "stehovani"},
+			{Type: "fill", Field: "smer", Label: "Stěhování", Tab: "stehovani", Colours: flowColours}},
+		sources: []Source{srcOby}, note: "Podíl = změna / počet obyvatel k 1. 7. Na kartách Přirozený přírůstek a Migrace " +
+			"jsou zemřelí a vystěhovalí záporně jen pro přehlednost, jako v účetnictví: co obyvatele ubírá, je pod nulou. " +
+			"Jde o počty lidí, ne o záporné hodnoty."})
 
 	rows = nil
 	for _, t := range terrs {
@@ -249,7 +252,7 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 		sources: []Source{srcAge}, options: map[string]any{"palette": agePalett, "facet": true}})
 
 	var ageTabList []Tab
-	for _, k := range ageTabs {
+	for _, k := range ageKeys { // every chart: 0–14, 15–64, 65+
 		ageTabList = append(ageTabList, Tab{ID: ageCol[k], Label: ageLabel[k]})
 	}
 	ageAes := func(label func(k string) string, unit, format string) []Aes {
@@ -316,7 +319,7 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 			{Type: "colour", Field: "index", Label: "Závislost"}},
 		sources: []Source{srcAge}, note: depNote})
 
-	cmpRatios := []ratio{ratios[2], ratios[0], ratios[1]} // tabs: Celková, Dětská, Seniorská
+	cmpRatios := ratios // tabs in the order of the obec's chart: Dětská, Seniorská, Celková
 	rows = nil
 	for _, t := range terrs {
 		ys, k, w, o := depYears(t)
@@ -340,10 +343,10 @@ func Demografie(in Input) (map[string]*Chart, []Pair) {
 	depTabs = append(depTabs, Tab{ID: "stari", Label: "Index stáří"})
 	depAes = append(depAes, Aes{Type: "y", Field: "stari", Label: "Senioři na 100 dětí", Tab: "stari"})
 	depNote += " Index stáří = (65+) / (0–14) × 100."
-	b = newChart("zavislost-srovnani", cmpCols("celkova", "detska", "seniorska", "stari"), rows, chartArgs{census: true,
+	b = newChart("zavislost-srovnani", cmpCols("detska", "seniorska", "celkova", "stari"), rows, chartArgs{census: true,
 		typ: "line", title: "Děti a senioři na 100 lidí v produktivním věku: srovnání",
 		subtitle: "Index závislosti na 100 obyvatel ve věku 15–64 let, k 31. 12.",
-		tabs: depTabs, aes: append(depAes, byTerritory...),
+		tabs:     depTabs, aes: append(depAes, byTerritory...),
 		sources: []Source{srcAge}, options: map[string]any{"y_zero": false}, note: depNote + " " + cmpNote})
 	add(nil, a, b)
 

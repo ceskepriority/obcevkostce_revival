@@ -26,8 +26,11 @@ type Est struct {
 	Rate, Lo, Hi, Var float64
 	Prior, K          float64 // for single series; 0 for sums and differences
 	Events, Exposure  float64
-	single            bool
-	shape, postRate   float64
+	// OwnVar: variance of the obec's own rate (Events / Exposure) without the prior, with the
+	// model's extra dispersion: what the obec's data alone can tell
+	OwnVar          float64
+	single          bool
+	shape, postRate float64
 }
 
 // Weight is the share of the estimate that comes from the obec's own events.
@@ -53,6 +56,16 @@ func (e Est) ProbAbove(r float64) float64 {
 	return 0.5 * math.Erfc((r-e.Rate)/math.Sqrt(2*e.Var))
 }
 
+// ProbWithin is the probability, from the obec's own data alone, that its true rate is within
+// ±m of r (normal approximation): high only when the obec's own events show it is close.
+func (e Est) ProbWithin(r, m float64) float64 {
+	if e.Exposure == 0 || e.OwnVar <= 0 {
+		return 0
+	}
+	own, sd := e.Events/e.Exposure, math.Sqrt(2*e.OwnVar)
+	return 0.5 * (math.Erfc((own-r-m)/sd) - math.Erfc((own-r+m)/sd))
+}
+
 // Ests are estimates by window end year.
 type Ests map[int]Est
 
@@ -76,6 +89,7 @@ func Combine(parts []Ests, signs []float64) Ests {
 			}
 			c.Rate += signs[i] * e.Rate
 			c.Var += e.Var
+			c.OwnVar += e.OwnVar
 			c.Events += signs[i] * e.Events
 			c.Exposure = e.Exposure // same population for the components we combine
 		}
@@ -107,8 +121,14 @@ func (t *Territory) SetModel(rows []ModelRow) {
 		if t.model[k] == nil {
 			t.model[k] = Ests{}
 		}
+		// φ from the stored posterior: rate = E/φ + a/m and k = φ·a/m, so φ = (E + k) / rate.
+		// Jeffreys' half event keeps a count of 0 from looking exact.
+		var own float64
+		if r.PostRate > 0 && r.Exposure > 0 {
+			own = (r.Exposure + r.K) / r.PostRate * (r.Events + 0.5) / (r.Exposure * r.Exposure)
+		}
 		t.model[k][r.Year] = Est{Rate: r.Rate, Lo: r.Lo, Hi: r.Hi, Var: r.Shape / (r.PostRate * r.PostRate),
-			Prior: r.Prior, K: r.K, Events: r.Events, Exposure: r.Exposure,
+			Prior: r.Prior, K: r.K, Events: r.Events, Exposure: r.Exposure, OwnVar: own,
 			single: true, shape: r.Shape, postRate: r.PostRate}
 	}
 }

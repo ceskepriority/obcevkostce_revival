@@ -44,31 +44,125 @@ const (
 	oldAge     = "65 a více let"
 )
 
-// Glossary of the demography article.
-func Glossary(m dash.ModelInfo, raw bool) map[string]Gloss {
-	rates := fmt.Sprintf("U menších obcí kolísá počet narozených, zemřelých i stěhování náhodou. Míry obce jsou proto "+
-		"odhady za %d roky, doplněné o zkušenost srovnatelných obcí (%s). Takový odhad je spolehlivější než samotný průměr "+
-		"těch let, který u malé obce posouvá i pár náhodných narození či stěhování; u velkých obcí se oba téměř neliší.",
-		window(m), m.Prior)
-	if raw {
-		rates = fmt.Sprintf("Míry obce jsou skutečné průměry za %d roky. U menších obcí kolísá počet narozených, "+
-			"zemřelých i stěhování náhodou, takže se mohou výrazně lišit od modelových hodnot. Slovní hodnocení "+
-			"(vyšší, nižší, srovnatelná) i tady vychází z modelového odhadu, aby nezáviselo na náhodných výkyvech.", window(m))
+// Glossary: "Jak to měříme", a short explainer in sections, worked through with the obec's own
+// births. Paragraphs of a section are separated by a blank line. Words kept apart on purpose:
+// "prostý průměr" (what was counted), "očekávaná míra" (the model's starting point for the obec),
+// "srovnávané skupiny" (what the text compares with).
+func Glossary(in Input) []Gloss {
+	m, w := in.Model, window(in.Model)
+	var out []Gloss
+	add := func(id, term string, paras ...string) {
+		var ps []string
+		for _, p := range paras {
+			if p != "" {
+				ps = append(ps, p)
+			}
+		}
+		out = append(out, Gloss{ID: id, Term: term, Text: strings.Join(ps, "\n\n")})
 	}
-	return map[string]Gloss{
-		"odhad": {"odhad", "Porodnost, úmrtnost, migrace", "Porodnost: živě narození na 1 000 obyvatel za rok; úmrtnost: " +
-			"zemřelí na 1 000 obyvatel; saldo migrace: přistěhovalí minus vystěhovalí na 1 000 obyvatel. " + rates + " „Vyšší/nižší“ znamená, že rozdíl je skutečný " +
-			"s pravděpodobností přes 90 %, „výrazně“ přes 97,5 %; „srovnatelná“ rozdíl pod 1 ‰ (u migrace 2 ‰). " +
-			"Větší, ale nepotvrzený rozdíl text uvádí s poznámkou, že není průkazný."},
-		"promile": {"promile", "‰ (promile)", "Počet událostí za rok na 1 000 obyvatel."},
-		"stari": {"stari", "Index stáří", "Počet seniorů (65 a více let) na 100 dětí (0–14 let). Nad 100 je seniorů víc " +
-			"než dětí. Rozdíl text uvádí od 5 bodů, „výrazně“ od 15 bodů."},
-		"podil": {"podil", "Věk: vyšší/nižší podíl, starší/mladší", "U podílů věkových skupin, průměrného věku a indexu " +
-			"závislosti je rozdíl uveden od 1 procentního bodu (1 roku, 2 bodů indexu), „výrazně“ od 5 bodů (3 let, 8 bodů " +
-			"indexu). Údaje zahrnují všechny obyvatele, nejde o vzorek, takže rozdíl není dílem náhody."},
-		"srovnani": {"srovnani", "Srovnání", "Text porovnává obec se skupinami ve výběru srovnání nahoře; " +
-			"změníte je tlačítkem „změnit srovnání“."},
+	est := in.Obec.BirthsM()
+	y := 0
+	for k := range est {
+		y = max(y, k)
 	}
+	e := est[y]
+	model := len(est) > 0 && e.Exposure > 0
+	per := func(r float64) string { return strings.Replace(fmt.Sprintf("%.1f", 1000*r), ".", ",", 1) + "\u00a0‰" }
+
+	add("okno", fmt.Sprintf("Proč %d roky", w),
+		"Porodnost jsou živě narození na 1 000 obyvatel za rok, úmrtnost zemřelí na 1 000 obyvatel, saldo migrace "+
+			"přistěhovalí minus vystěhovalí na 1 000 obyvatel. Počet obyvatel a věkové složení jsou stav k 31. 12.",
+		fmt.Sprintf("Narození, úmrtí a stěhování text sčítá za poslední %d roky. Za jediný rok se jich v menší obci ", w)+
+			"stane jen pár: jedno dítě navíc by porodnost obce s 500 obyvateli posunulo o 2 ‰. Delší období by zase "+
+			"zakrylo, co se děje teď. Srovnávané skupiny obcí text počítá za stejné roky.")
+
+	if model {
+		raw := e.Events / e.Exposure
+		ex := fmt.Sprintf("Příklad této obce: za %d–%d %s, při průměrně %s obyvatelích. Prostý průměr dává porodnost %s; "+
+			"u obce této velikosti v tomto SO ORP by se čekalo %s. ",
+			y-w+1, y, birthRate.count(e.Events), Int(math.Round(e.Exposure/float64(w))), per(raw), per(e.Prior))
+		switch wt := e.Weight(); {
+		case wt < 0.5:
+			ex += fmt.Sprintf("%s je na spolehlivý závěr málo, proto se odhad drží blíž očekávané hodnotě: "+
+				"vlastní čísla obce tvoří %s odhadu. ", strings.ToUpper(Count(e.Events, "dítě", "děti", "dětí")[:1])+
+				Count(e.Events, "dítě", "děti", "dětí")[1:], Pct(wt))
+		default:
+			ex += fmt.Sprintf("Vlastní čísla obce tvoří %s odhadu, očekávaná hodnota zbytek. ", Pct(wt))
+		}
+		ex += fmt.Sprintf("Odhad je %s; skutečná porodnost obce leží podle modelu s pravděpodobností %s mezi %s a %s.",
+			per(e.Rate), Pct(m.Level), per(e.Lo), per(e.Hi))
+		if raw >= e.Lo && raw <= e.Hi {
+			ex += " Prostý průměr obce v tomto rozmezí leží také."
+		}
+		add("odhad", "Odhadovaná porodnost, úmrtnost a migrace",
+			"U obcí text neuvádí holý průměr, ale statistický odhad: vlastní čísla obce doplní o to, co je běžné "+
+				"v obcích stejné velikosti, upravené podle toho, jak se od nich liší celé SO ORP (samotná obec se do "+
+				"toho nepočítá). Čím je obec menší, tím víc odhad stojí na této očekávané hodnotě. U porodnosti tvoří "+
+				"vlastní čísla obce s 600 obyvateli zhruba 15 % odhadu, města s 20 000 obyvateli kolem 80 % a přes "+
+				"95 % až u měst nad 80 000 obyvatel.",
+			ex,
+			"Na datech od roku 2002 jsme ověřili, že odhad z jednoho tříletí odpovídá příštímu tříletí lépe než prostý "+
+				"průměr: chyba je zhruba o pětinu menší, u obcí pod 500 obyvatel asi o třetinu.",
+			"Saldo migrace je rozdíl odhadů přistěhovalých a vystěhovalých. Srovnávané skupiny obcí (SO ORP, kraj, ČR…) mají "+
+				"dost obyvatel na to, aby jejich čísla byla spolehlivá: u nich text uvádí prostý průměr.")
+	}
+
+	rates := "Porodnost, úmrtnost, migrace: rozdíl musí být větší, než jaký by mohla způsobit náhoda. "
+	if model {
+		rates = "Porodnost, úmrtnost, migrace: text píše „vyšší“ nebo „nižší“, když je podle modelu skutečná míra obce " +
+			"s pravděpodobností přes 90 % vyšší (nižší) než míra skupiny obcí za stejné roky, a „výrazně“ přes 97,5 %. " +
+			"To platí i pro malý rozdíl. "
+	}
+	add("rozdily", "Kdy text píše „vyšší“ a kdy „srovnatelná“",
+		rates+"„Srovnatelná“ text píše, jen když už samotná čísla obce (bez doplnění o očekávanou hodnotu) "+
+			"ukazují, že se obec od skupiny s pravděpodobností přes 90 % liší o méně než 1 ‰ (u migrace 2 ‰). "+
+			"Jinak text napíše, že se obec od skupiny „statisticky neliší“: data obce nestačí ani na prokázání "+
+			"rozdílu, ani na prokázání shody. U malých obcí je to běžné; blízkost odhadu ke skupinám tam "+
+			"neznamená podobnost, jen to, že se odhad drží očekávané hodnoty.",
+		"Věk a index závislosti: jde o přesný stav všech obyvatel, ne o vzorek. Text rozdíl uvádí od 1 procentního "+
+			"bodu podílu (1 roku průměrného věku, 2 bodů indexu závislosti, 5 bodů indexu stáří), „výrazně“ od 5 bodů "+
+			"(3 let, 8 bodů, 15 bodů). V malé obci ale bod znamená jen pár lidí, takže i skutečný rozdíl může být dílem "+
+			"pár rodin.")
+
+	if model {
+		view := "Přepínač nahoře ukazuje u obce buď odhady (modelové hodnoty), nebo prosté průměry (surové hodnoty). "
+		if in.Raw {
+			view = "Teď jsou zobrazené surové hodnoty: text a grafy uvádějí prosté průměry obce. "
+		}
+		add("pohled", "Modelové a surové hodnoty", view+"Slovní hodnocení se tím nemění: vychází vždy z modelu, "+
+			"aby nezáviselo na náhodných výkyvech.")
+	}
+	add("srovnani", "Srovnávané skupiny obcí", "Text porovnává obec se skupinami z výběru nahoře; změníte je tlačítkem "+
+		"„změnit srovnání“. „Podobně velké obce“ jsou všechny obce ČR ve stejné velikostní skupině. Obec sama je "+
+		"součástí svého SO ORP, kraje i ČR; u větší obce, která tvoří velkou část svého SO ORP, to rozdíly zmenšuje. "+
+		"Jednotlivé obce z výběru jsou jen v grafech.")
+
+	cite := "Pro oficiální čísla (žádosti o dotace, zprávy) uvádějte skutečné počty a prosté průměry: přepněte na " +
+		"surové hodnoty nebo stáhněte data u grafu. Odhady slouží ke srovnání s jinými územími. "
+	if !model {
+		cite = ""
+	}
+	add("citace", "Co citovat", cite+"Odhady malých obcí se navíc kvůli doplnění o očekávanou hodnotu "+
+		"k sobě přibližují, a proto se nehodí k sestavování žebříčků. Zdroj dat: Český statistický úřad; "+
+		"výpočet Obce v kostce (obcevkostce.ceske-priority.cz).")
+
+	if model {
+		add("model", "Jak model počítá (pro zájemce)",
+			"Jde o empirický bayesovský model gama–Poisson. Počet událostí obce za tři roky kolísá náhodně (Poissonovo "+
+				"rozdělení) kolem její skutečné míry krát počet osoboroků (osoborok = jeden obyvatel po jeden rok). "+
+				"Skutečné míry obcí se kolem očekávané míry rozptylují podle gama rozdělení. Jak moc se obce skutečně "+
+				"liší a o kolik víc počty kolísají, protože se třeba rodiny stěhují spolu, model zjišťuje zvlášť pro "+
+				"každý ukazatel ze všech obcí ČR.",
+			fmt.Sprintf("Odhad je pak (události obce + k × očekávaná míra) / (osoboroky obce + k): jako by obec měla navíc "+
+				"k osoboroků s očekávanou mírou. U porodnosti této obce je k zhruba %s. Čím méně se obce skutečně liší a "+
+				"čím víc počty náhodně kolísají, tím je k větší. Model dává celé rozdělení pravděpodobnosti skutečné "+
+				"míry obce: text uvádí jeho střed, z něj počítá rozmezí i pravděpodobnost rozdílu oproti skupinám obcí.",
+				Int(math.Round(e.K/100)*100)),
+			"Očekávaná míra nezohledňuje věkové složení obce: u úmrtnosti proto odhad obce se staršími obyvateli "+
+				"částečně stahuje k průměru. Ověřovali jsme přesnost odhadů, ne rozmezí. Model se přepočítává "+
+				"při každé aktualizaci dat.")
+	}
+	return out
 }
 
 func window(m dash.ModelInfo) int {
@@ -98,7 +192,7 @@ func Demografie(in Input) Article {
 	add("vek", "Věk", averageAge(in), ageing(in), ageCounts(in), ageCompare(in))
 	add("zavislost", "Index závislosti", dependency(in), dependencyTrend(in), dependencyCompare(in), agingIndex(in))
 	a.Caveats = caveats(in)
-	a.finish(Glossary(in.Model, in.Raw))
+	a.finish(Glossary(in))
 	return a
 }
 
@@ -450,7 +544,7 @@ func trendCompare(in Input) *Fact {
 		values += fmt.Sprintf("; pořadí změny %d/%d", r.ChangeRank, r.ChangeN)
 	}
 	return &Fact{ID: "trend-srovnani", Text: text, Cmps: cmps, Values: values, Headline: head,
-		ChartRef: "obyvatele-srovnani", Glosses: []string{"srovnani"}}
+		ChartRef: "obyvatele-srovnani"}
 }
 
 func recent(in Input) *Fact {
@@ -525,8 +619,8 @@ func driver(in Input) *Fact {
 		head = "Změnu tvoří stěhování i " + moreLess(sn, "přirozený přírůstek", "přirozený úbytek")
 	}
 	text := fmt.Sprintf("Změnu počtu obyvatel lze rozdělit na přirozený přírůstek (rozdíl mezi živě narozenými "+
-		"a zemřelými) a čistou migraci (rozdíl mezi přistěhovalými a vystěhovalými). %s lze změnu připsat %s.",
-		in.Subject.In, what)
+		"a zemřelými) a čistou migraci (rozdíl mezi přistěhovalými a vystěhovalými). %s lze změnu od roku %d připsat %s.",
+		in.Subject.In, y0, what)
 	return &Fact{ID: "pricina", Text: text, ChartRef: "prirustek", ChartTab: "abs", Headline: head,
 		Values: fmt.Sprintf("%d–%d: přirozený přírůstek %s, migrace %s", y0, y1, Int(sn), Int(sm))}
 }
@@ -619,7 +713,7 @@ func obecRate(in Input, m rateMeasure) (dash.Est, int, bool) {
 	}
 	sd := math.Sqrt(math.Max(n, 1)) / ex
 	r := ev / ex
-	return dash.Est{Rate: r, Var: sd * sd, Lo: r - 1.645*sd, Hi: r + 1.645*sd}, y, true
+	return dash.Est{Rate: r, Var: sd * sd, Lo: r - 1.645*sd, Hi: r + 1.645*sd, Events: ev, Exposure: ex, OwnVar: sd * sd}, y, true
 }
 
 func rateCmps(in Input, m rateMeasure, e dash.Est, y int) []Cmp {
@@ -634,13 +728,18 @@ func rateCmps(in Input, m rateMeasure, e dash.Est, y int) []Cmp {
 		conf := math.Max(p, 1-p)
 		cmp := Cmp{With: c, Value: r, Interest: conf, Show: Dec(1000*r, 1) + "\u00a0‰",
 			Test: fmt.Sprintf("%s vs %s ‰, P(vyšší) = %s", Dec(1000*e.Rate, 1), Dec(1000*r, 1), Pct(p))}
+		// three outcomes: proven different; proven close by the obec's own data (an equivalence
+		// test: the model's pull towards comparable obce must not make a village look "the same");
+		// otherwise the data cannot tell
+		eq := e.ProbWithin(r, m.margin/1000)
+		cmp.Test += fmt.Sprintf(", P(±%s ‰) = %s", Dec(m.margin, 0), Pct(eq))
 		switch {
 		case conf > 0.9:
 			cmp.Verdict, cmp.Strong = verdict(p > 0.5), conf > 0.975
-		case 1000*math.Abs(e.Rate-r) < m.margin:
+		case eq > 0.9:
 			cmp.Verdict = Similar
 		default:
-			cmp.Verdict, cmp.Lean = Uncertain, verdict(e.Rate > r)
+			cmp.Verdict = Uncertain
 		}
 		out = append(out, cmp)
 	}
@@ -677,10 +776,9 @@ func rateFact(in Input, m rateMeasure) *Fact {
 		text += fmt.Sprintf(" (za %d–%d %s)", y-w+1, y, m.count(n))
 	}
 	if len(cmps) > 0 {
-		text += " – " + Phrase(cmps, m.forms)
+		text += " – " + Phrase(cmps, m.forms) + tooFew(cmps, m, e)
 	}
 	return &Fact{ID: m.id, Text: text + ".", Cmps: cmps, Chart: rateChart(in, m, e, y, cmps), Headline: rateHeadline(m.noun, cmps, m.forms),
-		Glosses: []string{"odhad", "promile"},
 		Values: fmt.Sprintf("%s ‰ [%s; %s], %d–%d", Dec(1000*e.Rate, 2), Dec(1000*e.Lo, 2), Dec(1000*e.Hi, 2),
 			y-window(in.Model)+1, y)}
 }
@@ -707,17 +805,32 @@ func migrationFact(in Input) *Fact {
 	cmps := verdictCmps(in, migRate, e, y)
 	text += fmt.Sprintf(" %s ‰", Dec(1000*e.Rate, 1))
 	if len(cmps) > 0 {
-		text += " – " + Phrase(cmps, migRate.forms)
+		text += " – " + Phrase(cmps, migRate.forms) + tooFew(cmps, migRate, e)
 	}
 	return &Fact{ID: "migrace", Text: text + ".", Cmps: cmps, Chart: rateChart(in, migRate, e, y, cmps), Headline: rateHeadline(migRate.noun, cmps, migRate.forms),
-		Glosses: []string{"odhad", "promile"},
-		Values:  fmt.Sprintf("přistěhovalí %s, vystěhovalí %s za %d roky; %s ‰", Int(a), Int(d), w, Dec(1000*e.Rate, 2))}
+		Values: fmt.Sprintf("přistěhovalí %s, vystěhovalí %s za %d roky; %s ‰", Int(a), Int(d), w, Dec(1000*e.Rate, 2))}
+}
+
+// tooFew: why no group could be told apart, when none could and the obec's own events are too
+// few to show closeness even if it were exactly like a group (half its 90 % interval wider than
+// the margin).
+func tooFew(cmps []Cmp, m rateMeasure, e dash.Est) string {
+	if 1000*1.645*math.Sqrt(e.OwnVar) < m.margin {
+		return ""
+	}
+	for _, c := range cmps {
+		if c.Verdict != Uncertain {
+			return ""
+		}
+	}
+	what := map[string]string{"porodnost": "narození", "umrtnost": "úmrtí", "migrace": "stěhování"}[m.id]
+	return "; na spolehlivé srovnání je v obci " + what + " příliš málo"
 }
 
 // rateHeadline: "Úmrtnost je výrazně vyšší než v ČR i v kraji"; "Porodnost se průkazně neliší od
 // srovnávaných skupin".
 func rateHeadline(noun string, cmps []Cmp, f Forms) string {
-	return cmpHeadline(noun, cmps, f, "se průkazně neliší od srovnávaných skupin")
+	return cmpHeadline(noun, cmps, f, "se statisticky neliší od srovnávaných skupin obcí")
 }
 
 // cmpHeadline: a sentence: noun + "je" + the proven differences, or "je srovnatelná se všemi …"
@@ -782,7 +895,7 @@ func averageAge(in Input) *Fact {
 	if p := Proven(cmps, Forms{"starší", "mladší", "", true}); p == "" {
 		head = "Průměrný věk je " + years1(own)
 	}
-	return &Fact{ID: "prumerny-vek", Text: text + ".", Cmps: cmps, Chart: ageChart(in), Glosses: []string{"podil"}, Headline: head,
+	return &Fact{ID: "prumerny-vek", Text: text + ".", Cmps: cmps, Chart: ageChart(in), Headline: head,
 		Values: fmt.Sprintf("%s let (%d)", Dec(own, 2), y)}
 }
 
@@ -837,7 +950,7 @@ func ageCounts(in Input) *Fact {
 		Int(k), Pct(k/n), Int(o), Pct(o/n))
 	return &Fact{ID: "vekove-skupiny", Text: text, ChartRef: "vek-skupiny", ChartTab: "abs", ChartFacet: true,
 		Headline: fmt.Sprintf("Děti tvoří %s, senioři %s obyvatel", Pct(k/n), Pct(o/n)),
-		Values: fmt.Sprintf("k 31. 12. %d", y)}
+		Values:   fmt.Sprintf("k 31. 12. %d", y)}
 }
 
 // ageCompare: the shares of the age groups against each comparator: "vyšší podíl dětí než v ČR".
@@ -920,7 +1033,7 @@ func ageCompare(in Input) *Fact {
 		}
 		var cmp string
 		if len(with) == len(in.Comparators) && len(with) >= 3 {
-			cmp = "se všemi srovnávanými skupinami"
+			cmp = "se všemi srovnávanými skupinami obcí"
 		} else {
 			cmp = join(with, " i ")
 		}
@@ -977,7 +1090,7 @@ func ageCompare(in Input) *Fact {
 				}
 				w := join(where, " i ")
 				if parts[i].complete && len(where) >= 3 {
-					w = "ve všech srovnávaných skupinách"
+					w = "ve všech srovnávaných skupinách obcí"
 				}
 				clauses = append(clauses, join(heads, " a ")+" než "+w)
 			}
@@ -1005,14 +1118,13 @@ func ageCompare(in Input) *Fact {
 			heads, last = append(heads, h+p.who), h
 		}
 	}
-	headline := "Věková skladba je podobná jako ve srovnávaných skupinách"
+	headline := "Věková skladba je podobná jako ve srovnávaných skupinách obcí"
 	if len(heads) > 0 {
 		headline = in.Subject.Short + " má " + join(heads, " a ")
 	} else if len(parts) > 0 {
 		headline = ""
 	}
-	return &Fact{ID: "vekove-srovnani", Text: text, Cmps: all, ChartRef: "vek-skupiny-srovnani", ChartTab: tab, Headline: headline,
-		Glosses: []string{"podil"}}
+	return &Fact{ID: "vekove-srovnani", Text: text, Cmps: all, ChartRef: "vek-skupiny-srovnani", ChartTab: tab, Headline: headline}
 }
 
 // ---------------------------------------------------------------- 4. dependency
@@ -1041,7 +1153,7 @@ func dependency(in Input) *Fact {
 		"celkový index závislosti je tedy %s.", in.Subject.InBare, Dec(d.kids, 0), Dec(d.old, 0), Dec(d.total, 0))
 	return &Fact{ID: "zavislost", Text: text, ChartRef: "zavislost",
 		Headline: fmt.Sprintf("Na 100 lidí v produktivním věku připadá %s dětí a %s seniorů", Dec(d.kids, 0), Dec(d.old, 0)),
-		Values: fmt.Sprintf("%d: %s + %s = %s", y, Dec(d.kids, 1), Dec(d.old, 1), Dec(d.total, 1))}
+		Values:   fmt.Sprintf("%d: %s + %s = %s", y, Dec(d.kids, 1), Dec(d.old, 1), Dec(d.total, 1))}
 }
 
 func dependencyTrend(in Input) *Fact {
@@ -1090,8 +1202,7 @@ func dependencyCompare(in Input) *Fact {
 	}
 	text := "Index závislosti je " + Phrase(cmps, Forms{"vyšší", "nižší", "srovnatelný", false}) + "."
 	return &Fact{ID: "zavislost-srovnani", Text: text, Cmps: cmps, ChartRef: "zavislost-srovnani", ChartTab: "celkova",
-		Headline: cmpHeadline("Index závislosti", cmps, Forms{"vyšší", "nižší", "srovnatelný", false}, "se výrazně neliší od srovnávaných skupin"),
-		Glosses: []string{"podil"}}
+		Headline: cmpHeadline("Index závislosti", cmps, Forms{"vyšší", "nižší", "srovnatelný", false}, "se výrazně neliší od srovnávaných skupin obcí")}
 }
 
 // agingIndex: seniors per 100 children (index stáří). No chart of its own: it is a tab of the
@@ -1114,7 +1225,7 @@ func agingIndex(in Input) *Fact {
 	if len(cmps) > 0 {
 		text += " – " + Phrase(cmps, Forms{"víc", "méně", "přibližně stejně jako", true})
 	}
-	return &Fact{ID: "index-stari", Text: text + ".", Cmps: cmps, Glosses: []string{"stari"},
+	return &Fact{ID: "index-stari", Text: text + ".", Cmps: cmps,
 		Values: fmt.Sprintf("%d: %s", y, Dec(own, 1))}
 }
 
@@ -1128,7 +1239,7 @@ func caveats(in Input) []Fact {
 		if in.Raw {
 			kind = "průměry"
 		}
-		out = append(out, Fact{ID: "mala-obec", About: "porodnost", Glosses: []string{"odhad"},
+		out = append(out, Fact{ID: "mala-obec", About: "porodnost",
 			Text: fmt.Sprintf("V malé obci se jednotlivé roky liší o pár lidí, které nic neznamenají; porodnost, úmrtnost "+
 				"a migrace jsou proto %s za %d roky.", kind, window(in.Model))})
 	}

@@ -57,9 +57,11 @@ p.text-side { margin: 26px 0 6px; }
 .text-charts .fact-chart { border: 0; margin: 0; }
 .text-charts .fact-chart .chart-card { margin: 4px 0 12px; }
 .fact-note { font-size: 13px; color: var(--text-muted); font-style: italic; border-left: 3px solid #ff0; padding-left: 8px; margin: 4px 0 18px; }
-.glossary summary { cursor: pointer; color: #00e; }
-.glossary dt { font-weight: bold; margin-top: 6px; }
-.glossary dd { margin: 0 0 0 16px; }
+.glossary { margin-top: 28px; }
+.glossary summary { cursor: pointer; color: #00e; font-weight: bold; }
+.glossary-body { border-left: 3px solid #ddd; padding: 0 0 4px 14px; margin: 6px 0 12px; }
+.glossary-body h3 { margin: 16px 0 2px; font-size: 14px; }
+.glossary-body p { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "DejaVu Sans", sans-serif; color: #222; margin: 4px 0 8px; max-width: 42rem; }
 /* page head: title with the downloads on its right, then one box of settings in labelled rows */
 body:has(article.text) { max-width: 46rem; } /* the article's column, centred, header included */
 .facts span { white-space: nowrap; }

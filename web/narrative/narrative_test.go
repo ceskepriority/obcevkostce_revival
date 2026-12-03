@@ -175,7 +175,7 @@ func TestTrendCompare(t *testing.T) {
 	}
 }
 
-func TestPhraseHedgesUnprovenGaps(t *testing.T) {
+func TestPhraseNamesGroupsTheDataCannotTell(t *testing.T) {
 	taken := map[string]bool{}
 	orp := NewComparator("SO ORP X", "SO ORP", nil, taken)
 	band := NewComparator("Obce", "velikost", nil, taken)
@@ -183,11 +183,16 @@ func TestPhraseHedgesUnprovenGaps(t *testing.T) {
 	f := Forms{"vyšší", "nižší", "srovnatelné", false}
 	got := Phrase([]Cmp{
 		{With: orp, Verdict: Similar},
-		{With: band, Verdict: Uncertain, Lean: Lower, Show: "3,8 ‰", Interest: 0.73},
-		{With: cr, Verdict: Uncertain, Lean: Lower, Show: "5,3 ‰", Interest: 0.8},
+		{With: band, Verdict: Uncertain, Show: "3,8 ‰", Interest: 0.73},
+		{With: cr, Verdict: Uncertain, Show: "5,3 ‰", Interest: 0.8},
 	}, f)
-	want := "srovnatelné se SO ORP; nižší než v podobně velkých obcích (3,8 ‰) i v ČR (5,3 ‰), rozdíl ale není průkazný"
+	want := "srovnatelné se SO ORP; od podobně velkých obcí ani od ČR se statisticky neliší"
 	if got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	// nothing can be told: the groups are not listed one by one
+	got = Phrase([]Cmp{{With: orp, Verdict: Uncertain}, {With: band, Verdict: Uncertain}, {With: cr, Verdict: Uncertain}}, f)
+	if want := "od srovnávaných skupin obcí se statisticky neliší"; got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
@@ -247,22 +252,22 @@ func TestPhraseMergesAndCollapses(t *testing.T) {
 	band := NewComparator("Obce", "velikost", nil, taken)
 	cr := NewComparator("Česko", "stát", nil, taken)
 	f := Forms{"vyšší", "nižší", "srovnatelné", false}
-	// an unproven gap joins a proven clause of its direction
+	// a group the data cannot tell comes after the verdicts
 	got := Phrase([]Cmp{
 		{With: kraj, Verdict: Similar},
-		{With: band, Verdict: Uncertain, Lean: Lower, Show: "3,6 ‰"},
+		{With: band, Verdict: Uncertain, Show: "3,6 ‰"},
 		{With: cr, Verdict: Lower},
 	}, f)
-	if want := "srovnatelné s krajem a nižší než v podobně velkých obcích (3,6 ‰, zde rozdíl není průkazný) i v ČR"; got != want {
+	if want := "srovnatelné s krajem a nižší než v ČR; od podobně velkých obcí se statisticky neliší"; got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 	// three groups, one verdict
 	got = Phrase([]Cmp{{With: kraj, Verdict: Higher}, {With: band, Verdict: Higher}, {With: cr, Verdict: Higher}}, f)
-	if want := "vyšší než ve všech srovnávaných skupinách"; got != want {
+	if want := "vyšší než ve všech srovnávaných skupinách obcí"; got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 	got = Phrase([]Cmp{{With: kraj, Verdict: Similar}, {With: band, Verdict: Similar}, {With: cr, Verdict: Similar}}, f)
-	if want := "srovnatelné se všemi srovnávanými skupinami"; got != want {
+	if want := "srovnatelné se všemi srovnávanými skupinami obcí"; got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }

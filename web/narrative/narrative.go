@@ -59,7 +59,7 @@ const (
 	Similar   Verdict = iota // practically the same
 	Higher                   // higher, beyond chance
 	Lower                    // lower, beyond chance
-	Uncertain                // a gap too big to call similar but within chance; Lean says which way
+	Uncertain                // neither a proven difference nor proven closeness: the data cannot tell
 )
 
 // Cmp is the obec against one comparator on one measure.
@@ -70,7 +70,6 @@ type Cmp struct {
 	Strong   bool    // "výrazně"
 	Interest float64 // how notable, for ordering (e.g. certainty, or difference in standard errors)
 	Test     string  // what decided it, for the review table
-	Lean     Verdict // for Uncertain: Higher or Lower
 	Show     string  // the comparator's value as the text quotes it ("5,3 ‰")
 }
 
@@ -84,8 +83,7 @@ type Fact struct {
 	ChartRef   string      // or an existing dashboard chart
 	ChartTab   string      // the tab the chart opens on ("" = its first)
 	ChartFacet bool        // open the chart split into small multiples
-	Glosses    []string
-	About      string // a caveat: the fact whose charts it explains (it is shown under them)
+	About      string      // a caveat: the fact whose charts it explains (it is shown under them)
 	// Headline: the chart's title when this fact introduces it, its takeaway ("Ubývá hlavně
 	// stěhováním"); the chart's own name moves into its subtitle. "" = the chart's own title.
 	Headline string
@@ -237,11 +235,24 @@ func (a *Article) SetChartTitles(charts map[string]*dash.Chart) {
 				f.ChartTitle += " (rozděleně)"
 			}
 		}
+		// the blocks hold copies of the facts, made before the charts were known
+		byID := map[string]Fact{}
+		for _, f := range a.Paragraphs[i].Facts {
+			byID[f.ID] = f
+		}
+		for _, b := range a.Paragraphs[i].Blocks {
+			for k, f := range b.Charts {
+				b.Charts[k].TabIndex, b.Charts[k].ChartTitle = byID[f.ID].TabIndex, byID[f.ID].ChartTitle
+			}
+		}
 	}
 }
 
 // finish marks the eyes, and collects the charts and the explanations the facts use.
-func (a *Article) finish(glossary map[string]Gloss) {
+func (a *Article) finish(glossary []Gloss) {
+	if len(a.Paragraphs) > 0 {
+		a.Glossary = glossary
+	}
 	for i := range a.Paragraphs {
 		// one eye per view in a paragraph: on the last sentence that uses it
 		fs := a.Paragraphs[i].Facts
@@ -266,16 +277,9 @@ func (a *Article) finish(glossary map[string]Gloss) {
 		}
 	}
 	a.Charts = map[string]*dash.Chart{}
-	used := map[string]bool{}
 	visit := func(f Fact) {
 		if f.Chart != nil {
 			a.Charts[f.Chart.Spec.ID] = f.Chart
-		}
-		for _, g := range f.Glosses {
-			if gl, ok := glossary[g]; ok && !used[g] {
-				a.Glossary = append(a.Glossary, gl)
-				used[g] = true
-			}
 		}
 	}
 	for _, p := range a.Paragraphs {
@@ -357,15 +361,7 @@ func phrase(cmps []Cmp, f Forms, complete bool) string {
 		}
 		return f.Lower
 	}
-	var unsure []*clause
-	unsureBy := map[Verdict]*clause{}
-	// directions with a plain (not "výrazně") proven clause take their unproven gaps in
-	plain := map[Verdict]bool{}
-	for _, c := range cmps {
-		if (c.Verdict == Higher || c.Verdict == Lower) && !c.Strong {
-			plain[c.Verdict] = true
-		}
-	}
+	var unsure []string // "od ČR": neither proven different nor proven close
 	for _, c := range cmps {
 		switch c.Verdict {
 		case Higher, Lower:
@@ -381,17 +377,7 @@ func phrase(cmps []Cmp, f Forms, complete bool) string {
 				add(f.Similar+" ", c.With.Ins)
 			}
 		case Uncertain:
-			if plain[c.Lean] {
-				add(word(c.Lean)+" než ", fmt.Sprintf("%s (%s, zde rozdíl není průkazný)", c.With.Loc, c.Show))
-				continue
-			}
-			u := unsureBy[c.Lean]
-			if u == nil {
-				u = &clause{head: word(c.Lean) + " než "}
-				unsureBy[c.Lean] = u
-				unsure = append(unsure, u)
-			}
-			u.names = append(u.names, fmt.Sprintf("%s (%s)", c.With.Loc, c.Show))
+			unsure = append(unsure, "od "+c.With.Gen)
 		}
 	}
 	text := func(cs []*clause) string {
@@ -402,9 +388,9 @@ func phrase(cmps []Cmp, f Forms, complete bool) string {
 		return join(parts, " a ")
 	}
 	if complete && len(cmps) >= 3 && len(clauses) == 1 && len(unsure) == 0 && !strings.Contains(strings.Join(clauses[0].names, ""), "(") {
-		all := "ve všech srovnávaných skupinách"
+		all := "ve všech srovnávaných skupinách obcí"
 		if clauses[0].head == f.Similar+" " && !f.SimilarLoc {
-			all = "se všemi srovnávanými skupinami"
+			all = "se všemi srovnávanými skupinami obcí"
 		}
 		return clauses[0].head + all
 	}
@@ -412,7 +398,10 @@ func phrase(cmps []Cmp, f Forms, complete bool) string {
 	if len(unsure) == 0 {
 		return sure
 	}
-	u := text(unsure) + ", rozdíl ale není průkazný"
+	u := join(unsure, " ani ") + " se statisticky neliší"
+	if len(unsure) == len(cmps) && len(cmps) >= 2 {
+		u = "od srovnávaných skupin obcí se statisticky neliší"
+	}
 	if sure == "" {
 		return u
 	}
@@ -437,7 +426,7 @@ func (c Cmp) String() string {
 		v += v
 	}
 	if c.Verdict == Uncertain {
-		v = "?" + map[Verdict]string{Higher: ">", Lower: "<"}[c.Lean]
+		v = "?"
 	}
 	return fmt.Sprintf("%s %s (%s)", v, c.With.Short, c.Test)
 }
