@@ -41,6 +41,19 @@ on disk or in the database is fetched or written twice.
 
 Tests: `uv run pytest`.
 
+### Modelled rates
+
+```
+uv run python -m ingest model backtest   # compare priors on how well they predict the next window
+uv run python -m ingest model run        # estimate every obec's rates; also runs after `czso load`
+```
+
+Small obce have too few births, deaths and moves for their observed rates to mean much. `ingest/model/`
+estimates each obec's underlying rate (Gamma–Poisson, 3-year windows) pulled towards comparable obce
+(size band × SO ORP) as far as its own numbers are weak. Runs are stored apart from the observations
+(`model_run`, `modelled_rate`, view `current_modelled_rate`; `migrations/00011_modelled_rates.sql`).
+Method and choices: [docs/modelling_and_narrative.md](docs/modelling_and_narrative.md).
+
 ## Comparison groups
 
 Dashboards compare a municipality with a group of municipalities
@@ -76,8 +89,9 @@ go run .                   # http://localhost:8080
 go test ./...
 ```
 
-Flow: `/` pick an obec → `/obec/{id}/vyber` pick the comparison → `/obec/{id}/{selection}/`
-menu → `/obec/{id}/{selection}/demografie`. The selection lives in the URL as comma-separated
+Flow: `/` pick an obec → `/obec/{id}` redirects to `/obec/{id}/{selection}/demografie` with the default
+comparison (SO ORP under 5 000 inhabitants, kraj from 5 000; obce of a similar size; ČR) → "změnit srovnání"
+opens `/obec/{id}/vyber`, which returns to the dashboard. `/obec/{id}/{selection}/` is the menu. The selection lives in the URL as comma-separated
 items, each one line in the comparison charts: `g.<group_id>` (kraj, SO ORP, okres, size band,
 stát), `o.<obec>`, `s.<comparison_set id>` (a named custom group, summed into one line).
 Chart data is served at `…/{selection}/data/{chart}.json|.csv`; `…/{selection}/data.xlsx` is the
@@ -87,5 +101,7 @@ indicator and breakdown (a row per period, a column per territory). Themes marke
 (land use, one year per indicator) are a single table with a row per indicator. `/clenove/{item}`
 lists the obce of a group or custom set (the "(?)" next to it).
 
-The demo (`demo/build.py`) uses the same Charta checkout: serve the repository root
-(`python -m http.server 8000`) and open `/demo/`.
+The dashboard opens with a generated article (`web/narrative/`, the template in spec.md): each sentence is
+a fact computed from the chart data, comparisons are decided by a statistical test, and an eye button
+opens the sentence's chart. With modelled rates in
+the database, `?pohled=odhad` shows obce's estimates in the rate comparisons.

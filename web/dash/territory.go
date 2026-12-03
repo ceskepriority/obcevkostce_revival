@@ -24,6 +24,7 @@ type Territory struct {
 	Label string
 	Self  bool // the obec the dashboard is about
 	data  map[string]Values
+	model map[string]Ests // modelled rates by series (obce only)
 }
 
 func seriesKey(indicator string, breakdown map[string]string) string {
@@ -64,6 +65,7 @@ func (t *Territory) Get(indicator string, breakdown map[string]string) Values {
 // Indicators read by the demografie dashboard.
 var Indicators = []string{
 	"czso.2406K", "czso.2406K2", "czso.2406P", "czso.9379W", "czso.5401", "czso.5402", "czso.5402W",
+	"czso.4355ZN", "czso.5393", "czso.5403", "czso.5404", "czso.5436",
 }
 
 func age(a string) map[string]string {
@@ -77,6 +79,8 @@ func (t *Territory) Pop() Values       { return t.Get("czso.2406K", nil) } // 31
 func (t *Territory) Mid() Values       { return t.Get("czso.9379W", nil) } // 1. 7.
 func (t *Territory) Natural() Values   { return t.Get("czso.5401", nil) }
 func (t *Territory) Migration() Values { return t.Get("czso.5402", nil) }
+func (t *Territory) Births() Values    { return t.Get("czso.4355ZN", nil) }
+func (t *Territory) Deaths() Values    { return t.Get("czso.5393", nil) }
 
 // AgeEnd: 31. 12., by basic age group ("" = total).
 func (t *Territory) AgeEnd(a string) Values { return t.Get("czso.2406K2", age(a)) }

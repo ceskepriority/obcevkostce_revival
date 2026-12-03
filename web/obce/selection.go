@@ -82,8 +82,9 @@ func FormatSelection(items []Item) string {
 // Resolved is a selection item with its label and number of obce.
 type Resolved struct {
 	Item
-	Label   string
-	Members int
+	Label     string
+	Members   int
+	GroupType string // for groups: kraj, okres, SO ORP, velikost, stát
 }
 
 // Resolve looks up every item; an unknown one is an ErrSelection.
@@ -103,7 +104,7 @@ func Resolve(ctx context.Context, db *pgxpool.Pool, dir *Directory, items []Item
 			} else if err != nil {
 				return nil, err
 			}
-			r.Label, r.Members = g.Label(), g.Members
+			r.Label, r.Members, r.GroupType = g.Label(), g.Members, g.Type
 		case 'o':
 			id, _ := strconv.Atoi(it.ID)
 			o, ok := dir.Get(id)

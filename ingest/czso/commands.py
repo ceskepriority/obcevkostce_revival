@@ -84,6 +84,9 @@ def run(args, cfg: Config) -> int:
                 conn.execute("SELECT refresh_current_observation(false)")
                 conn.commit()
                 print("current_observation refreshed")
+                # new data: re-estimate the modelled rates from it
+                from ..model.commands import run_model
+                run_model(conn, sha)
         if reports:
             _write_report(cfg, "load", reports)
         return 0

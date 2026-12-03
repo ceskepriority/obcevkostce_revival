@@ -34,7 +34,7 @@ templ Index(featured, random []obce.Obec) {
 				if i > 0 {
 					{ " · " }
 				}
-				<a href={ templ.SafeURL(fmt.Sprintf("/obec/%d/vyber", o.ID)) }>{ o.Name }</a>
+				<a href={ templ.SafeURL(fmt.Sprintf("/obec/%d", o.ID)) }>{ o.Name }</a>
 			}
 		</p>
 		<p>
@@ -43,7 +43,7 @@ templ Index(featured, random []obce.Obec) {
 				if i > 0 {
 					{ " · " }
 				}
-				<a href={ templ.SafeURL(fmt.Sprintf("/obec/%d/vyber", o.ID)) }>{ o.Label() }</a>
+				<a href={ templ.SafeURL(fmt.Sprintf("/obec/%d", o.ID)) }>{ o.Label() }</a>
 			}
 			[<a href="/">jiné</a>]
 		</p>
@@ -62,7 +62,7 @@ templ SearchResults(mode, q string, list []obce.Obec) {
 		<li>
 			switch mode {
 				case "pick":
-					<a href={ templ.SafeURL(fmt.Sprintf("/obec/%d/vyber", o.ID)) }>{ o.Label() }</a>
+					<a href={ templ.SafeURL(fmt.Sprintf("/obec/%d", o.ID)) }>{ o.Label() }</a>
 				case "add":
 					<button type="button" data-token={ fmt.Sprintf("o.%d", o.ID) } data-label={ o.Label() } x-on:click="add($el.dataset)">+</button> { o.Label() }
 				case "member":
