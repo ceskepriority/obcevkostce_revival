@@ -19,11 +19,14 @@ type Aes struct {
 	Format string `json:"format,omitempty"`
 	Unit   string `json:"unit,omitempty"`
 	Tab    string `json:"tab,omitempty"`
+	// Colours: fixed colours of a colour/fill aesthetic's values, else Charta's palette in order
+	Colours map[string]string `json:"colours,omitempty"`
 }
 
 type Tab struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
+	Type  string `json:"type,omitempty"` // drawn as another chart type than the chart's ("line")
 }
 
 type Source struct {

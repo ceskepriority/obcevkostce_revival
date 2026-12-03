@@ -72,6 +72,7 @@ body:has(article.text) { max-width: 46rem; } /* the article's column, centred, h
 .set-value { position: relative; }
 .cmp-list { margin: 0 0 6px; padding-left: 2.2em; }
 .set-legend { color: var(--text-muted); }
+.raw-warning { margin: 6px 0 0; padding: 4px 8px; background: #fff6c4; border-left: 3px solid #ff0; }
 .set-legend b { color: #000; font-weight: normal; }
 @media (max-width: 600px) { .settings { grid-template-columns: minmax(0, 1fr); gap: 2px; } .set-value { margin-bottom: 8px; } }
 .view-switch { position: relative; }

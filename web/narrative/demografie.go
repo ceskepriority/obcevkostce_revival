@@ -18,10 +18,13 @@ type Input struct {
 	Subject     Subject
 	Obec        *dash.Territory
 	Comparators []*Comparator // groups of the selection, in order; at least one
-	Ranks       *Ranks        // population ranks; nil if unknown
-	Model       dash.ModelInfo
-	Raw         bool // the obec's actual rates (averages over the window), not the model's estimates
-	Sources     []dash.Source
+	// TrendBase: ČR for the long-term trend when the selection has no region and no ČR (only a
+	// size band, whose trend is biased); not named elsewhere in the text. nil = not needed.
+	TrendBase *Comparator
+	Ranks     *Ranks // population ranks; nil if unknown
+	Model     dash.ModelInfo
+	Raw       bool // the obec's actual rates (averages over the window), not the model's estimates
+	Sources   []dash.Source
 }
 
 // Ranks of the obec by population.
@@ -49,14 +52,18 @@ func Glossary(m dash.ModelInfo, raw bool) map[string]Gloss {
 		window(m), m.Prior)
 	if raw {
 		rates = fmt.Sprintf("Míry obce jsou skutečné průměry za %d roky. U menších obcí kolísá počet narozených, "+
-			"zemřelých i stěhování náhodou, takže se mohou výrazně lišit od modelových hodnot.", window(m))
+			"zemřelých i stěhování náhodou, takže se mohou výrazně lišit od modelových hodnot. Slovní hodnocení "+
+			"(vyšší, nižší, srovnatelná) i tady vychází z modelového odhadu, aby nezáviselo na náhodných výkyvech.", window(m))
 	}
 	return map[string]Gloss{
-		"odhad": {"odhad", "Porodnost, úmrtnost, migrace", rates + " „Vyšší/nižší“ znamená, že rozdíl je skutečný " +
+		"odhad": {"odhad", "Porodnost, úmrtnost, migrace", "Porodnost: živě narození na 1 000 obyvatel za rok; úmrtnost: " +
+			"zemřelí na 1 000 obyvatel; saldo migrace: přistěhovalí minus vystěhovalí na 1 000 obyvatel. " + rates + " „Vyšší/nižší“ znamená, že rozdíl je skutečný " +
 			"s pravděpodobností přes 90 %, „výrazně“ přes 97,5 %; „srovnatelná“ rozdíl pod 1 ‰ (u migrace 2 ‰). " +
 			"Větší, ale nepotvrzený rozdíl text uvádí s poznámkou, že není průkazný."},
 		"promile": {"promile", "‰ (promile)", "Počet událostí za rok na 1 000 obyvatel."},
-		"podil": {"podil", "Věk: více/méně, starší/mladší", "U podílů věkových skupin, průměrného věku a indexu " +
+		"stari": {"stari", "Index stáří", "Počet seniorů (65 a více let) na 100 dětí (0–14 let). Nad 100 je seniorů víc " +
+			"než dětí. Rozdíl text uvádí od 5 bodů, „výrazně“ od 15 bodů."},
+		"podil": {"podil", "Věk: vyšší/nižší podíl, starší/mladší", "U podílů věkových skupin, průměrného věku a indexu " +
 			"závislosti je rozdíl uveden od 1 procentního bodu (1 roku, 2 bodů indexu), „výrazně“ od 5 bodů (3 let, 8 bodů " +
 			"indexu). Údaje zahrnují všechny obyvatele, nejde o vzorek, takže rozdíl není dílem náhody."},
 		"srovnani": {"srovnani", "Srovnání", "Text porovnává obec se skupinami ve výběru srovnání nahoře; " +
@@ -89,7 +96,7 @@ func Demografie(in Input) Article {
 	add("pricina", "Příčiny změn", driver(in), naturalRecent(in),
 		rateFact(in, birthRate), rateFact(in, deathRate), migrationFact(in))
 	add("vek", "Věk", averageAge(in), ageing(in), ageCounts(in), ageCompare(in))
-	add("zavislost", "Index závislosti", dependency(in), dependencyTrend(in), dependencyCompare(in))
+	add("zavislost", "Index závislosti", dependency(in), dependencyTrend(in), dependencyCompare(in), agingIndex(in))
 	a.Caveats = caveats(in)
 	a.finish(Glossary(in.Model, in.Raw))
 	return a
@@ -235,15 +242,20 @@ func size(in Input) *Fact {
 	text := fmt.Sprintf("%s žije %s", in.Subject.In, Count(n, "obyvatel", "obyvatelé", "obyvatel"))
 	values := fmt.Sprintf("%s k 31. 12. %d", Int(n), y)
 	if r := in.Ranks; r != nil && r.CRN > 0 {
-		if r.Region != nil && r.RegN > 1 {
+		national := n >= 5000 // a small obec's rank among 6 000 says little
+		switch {
+		case r.Region != nil && r.RegN > 1 && national:
 			text += fmt.Sprintf(" – jde o %s obec %s (z %s) a %s v ČR (z %s)",
 				nth(r.RegionRank), r.Region.Loc, Int(float64(r.RegN)), nth(r.CRRank), Int(float64(r.CRN)))
-		} else {
+		case r.Region != nil && r.RegN > 1:
+			text += fmt.Sprintf(" – jde o %s obec %s (z %s)", nth(r.RegionRank), r.Region.Loc, Int(float64(r.RegN)))
+		case national:
 			text += fmt.Sprintf(" – jde o %s obec v ČR (z %s)", nth(r.CRRank), Int(float64(r.CRN)))
 		}
 		values += fmt.Sprintf("; pořadí v regionu %d/%d, v ČR %d/%d", r.RegionRank, r.RegN, r.CRRank, r.CRN)
 	}
-	return &Fact{ID: "velikost", Text: text + ".", Values: values, ChartRef: "obyvatele"}
+	// no chart: the population chart goes under the next sentence, the change it shows
+	return &Fact{ID: "velikost", Text: text + ".", Values: values}
 }
 
 // longChange: the population in the first and the last year of the data.
@@ -285,7 +297,11 @@ func trend(in Input) *Fact {
 	verb := map[int]string{1: "dlouhodobě roste", -1: "dlouhodobě klesá", 0: "zůstává dlouhodobě stabilní"}[direction(share)]
 	text := fmt.Sprintf("Počet obyvatel %s: od roku %d %s %s (%s).", verb, y0, plVerb(d),
 		Count(math.Abs(d), "obyvatel", "obyvatelé", "obyvatel"), SignedPct(share))
-	return &Fact{ID: "trend", Text: text, Values: fmt.Sprintf("%s → %s", Int(p0), Int(p1)), ChartRef: "obyvatele-srovnani"}
+	head := fmt.Sprintf("Od roku %d %s %s", y0, plVerb(d), Count(math.Abs(d), "obyvatel", "obyvatelé", "obyvatel"))
+	if direction(share) == 0 {
+		head = fmt.Sprintf("Počet obyvatel se od roku %d téměř nezměnil", y0)
+	}
+	return &Fact{ID: "trend", Text: text, Headline: head, Values: fmt.Sprintf("%s → %s", Int(p0), Int(p1)), ChartRef: "obyvatele"}
 }
 
 // trendClass: how the obec's long-term change relates to a comparator's.
@@ -355,6 +371,9 @@ func trendCompare(in Input) *Fact {
 		}
 	}
 	if anchor == nil {
+		anchor = in.TrendBase
+	}
+	if anchor == nil {
 		return nil
 	}
 	a, ok := change(anchor)
@@ -365,6 +384,14 @@ func trendCompare(in Input) *Fact {
 	verb := moreLess(own, "přibývá", "ubývá")
 	strong := map[bool]string{true: "výrazně ", false: ""}[much]
 	var text string
+	head := map[trendClass]string{
+		tSimilar:    "Vývoj je podobný jako " + anchor.Loc,
+		tFaster:     fmt.Sprintf("Obyvatel %s rychleji než %s", verb, anchor.Loc),
+		tSlower:     fmt.Sprintf("Obyvatel %s pomaleji než %s", verb, anchor.Loc),
+		tOpposite:   fmt.Sprintf("Obyvatel %s, %s %s", verb, anchor.Loc, moreLess(a, "přibývá", "ubývá")),
+		tCompStable: fmt.Sprintf("Obyvatel %s, %s je jich zhruba stejně", verb, anchor.Loc),
+		tOwnStable:  fmt.Sprintf("Obyvatel je zhruba stejně, %s %s", anchor.Loc, moreLess(a, "přibývá", "ubývá")),
+	}[cls]
 	switch cls {
 	case tSimilar:
 		text = fmt.Sprintf("Podobný vývoj má i %s (%s)", anchor.Nom, SignedPct(a))
@@ -422,7 +449,7 @@ func trendCompare(in Input) *Fact {
 		}
 		values += fmt.Sprintf("; pořadí změny %d/%d", r.ChangeRank, r.ChangeN)
 	}
-	return &Fact{ID: "trend-srovnani", Text: text, Cmps: cmps, Values: values,
+	return &Fact{ID: "trend-srovnani", Text: text, Cmps: cmps, Values: values, Headline: head,
 		ChartRef: "obyvatele-srovnani", Glosses: []string{"srovnani"}}
 }
 
@@ -459,6 +486,9 @@ func recent(in Input) *Fact {
 	}
 	text := fmt.Sprintf("%s: od roku %d %s %s (%s).", how, from, plVerb(d),
 		Count(math.Abs(d), "obyvatel", "obyvatelé", "obyvatel"), SignedPct(d/pf))
+	if math.Abs(d/pf) < 0.01 { // a few people either way: no trend to name
+		text = fmt.Sprintf("Od roku %d se počet obyvatel téměř nezměnil (%s).", from, SignedDec(math.Round(d)))
+	}
 	return &Fact{ID: "posledni-roky", Text: text, ChartRef: "obyvatele",
 		Values: fmt.Sprintf("tempo za rok: celé období %s, posledních 5 let %s", SignedPct(longRate), SignedPct(recRate))}
 }
@@ -482,19 +512,22 @@ func driver(in Input) *Fact {
 		return nil
 	}
 	share := math.Abs(sn) / (math.Abs(sn) + math.Abs(sm))
-	var what string
+	var what, head string
 	switch {
 	case share > 2.0/3:
 		what = "hlavně " + moreLess(sn, "přirozenému přírůstku", "přirozenému úbytku")
+		head = "Změnu tvoří hlavně " + moreLess(sn, "přirozený přírůstek", "přirozený úbytek")
 	case share < 1.0/3:
 		what = "hlavně migraci"
+		head = "Změnu tvoří hlavně stěhování"
 	default:
 		what = "kombinaci migrace a " + moreLess(sn, "přirozeného přírůstku", "přirozeného úbytku")
+		head = "Změnu tvoří stěhování i " + moreLess(sn, "přirozený přírůstek", "přirozený úbytek")
 	}
-	text := fmt.Sprintf("Změnu počtu obyvatel jde rozdělit na přirozený přírůstek (rozdíl mezi živě narozenými "+
+	text := fmt.Sprintf("Změnu počtu obyvatel lze rozdělit na přirozený přírůstek (rozdíl mezi živě narozenými "+
 		"a zemřelými) a čistou migraci (rozdíl mezi přistěhovalými a vystěhovalými). %s lze změnu připsat %s.",
 		in.Subject.In, what)
-	return &Fact{ID: "pricina", Text: text, ChartRef: "prirustek", ChartTab: "abs",
+	return &Fact{ID: "pricina", Text: text, ChartRef: "prirustek", ChartTab: "abs", Headline: head,
 		Values: fmt.Sprintf("%d–%d: přirozený přírůstek %s, migrace %s", y0, y1, Int(sn), Int(sm))}
 }
 
@@ -525,8 +558,8 @@ func naturalRecent(in Input) *Fact {
 // rateMeasure: a rate compared through the model.
 type rateMeasure struct {
 	id, noun, def string
-	count         [3]string // the events, after a number: "narozený", "narození", "narozených"
-	margin        float64   // ‰: a smaller gap is "srovnatelná", a bigger one uncertain unless proven
+	count         func(n float64) string // the events after "za 2023–2025": "se narodilo 20 dětí"
+	margin        float64                // ‰: a smaller gap is "srovnatelná", a bigger one uncertain unless proven
 	forms         Forms
 	est           func(t *dash.Territory) dash.Ests
 	raw           func(t *dash.Territory) dash.Values
@@ -534,13 +567,23 @@ type rateMeasure struct {
 
 var (
 	birthRate = rateMeasure{"porodnost", "Porodnost", "živě narození na 1 000 obyvatel",
-		[3]string{"narozený", "narození", "narozených"}, 1,
+		func(n float64) string {
+			if n == 0 {
+				return "se nenarodilo žádné dítě"
+			}
+			return Plural(n, "se narodilo ", "se narodily ", "se narodilo ") + Count(n, "dítě", "děti", "dětí")
+		}, 1,
 		Forms{"vyšší", "nižší", "srovnatelná", false}, (*dash.Territory).BirthsM, (*dash.Territory).Births}
 	deathRate = rateMeasure{"umrtnost", "Úmrtnost", "zemřelí na 1 000 obyvatel",
-		[3]string{"zemřelý", "zemřelí", "zemřelých"}, 1,
+		func(n float64) string {
+			if n == 0 {
+				return "nikdo nezemřel"
+			}
+			return Plural(n, "zemřel ", "zemřeli ", "zemřelo ") + Count(n, "člověk", "lidé", "lidí")
+		}, 1,
 		Forms{"vyšší", "nižší", "srovnatelná", false}, (*dash.Territory).DeathsM, (*dash.Territory).Deaths}
 	migRate = rateMeasure{"migrace", "Saldo migrace", "přistěhovalí minus vystěhovalí na 1 000 obyvatel",
-		[3]string{}, 2,
+		nil, 2,
 		Forms{"vyšší", "nižší", "srovnatelné", false}, (*dash.Territory).MigrationM, (*dash.Territory).Migration}
 )
 
@@ -604,25 +647,39 @@ func rateCmps(in Input, m rateMeasure, e dash.Est, y int) []Cmp {
 	return out
 }
 
+// verdictCmps: the comparisons of a rate, always judged by the model's estimate when there is
+// one, so that showing the actual values changes the numbers but not the conclusions.
+func verdictCmps(in Input, m rateMeasure, e dash.Est, y int) []Cmp {
+	if in.Raw {
+		mi := in
+		mi.Raw = false
+		if em, ym, ok := obecRate(mi, m); ok && ym == y {
+			e = em
+		}
+	}
+	return rateCmps(in, m, e, y)
+}
+
 func rateFact(in Input, m rateMeasure) *Fact {
 	e, y, ok := obecRate(in, m)
 	if !ok {
 		return nil
 	}
-	cmps := rateCmps(in, m, e, y)
+	cmps := verdictCmps(in, m, e, y)
 	noun := m.noun
 	if modelled(in, m) {
 		noun = "Odhadovaná " + strings.ToLower(noun)
 	}
-	text := fmt.Sprintf("%s (%s) je %s ‰", noun, m.def, Dec(1000*e.Rate, 1))
+	// the definition is in the chart's subtitle and in "Jak to měříme"
+	text := fmt.Sprintf("%s je %s ‰", noun, Dec(1000*e.Rate, 1))
 	w := window(in.Model)
 	if n, ok := sumWindow(m.raw(in.Obec), y, w); ok { // the events themselves: plainly a fact
-		text += fmt.Sprintf(" (%s %s za %d–%d)", Int(n), Plural(n, m.count[0], m.count[1], m.count[2]), y-w+1, y)
+		text += fmt.Sprintf(" (za %d–%d %s)", y-w+1, y, m.count(n))
 	}
 	if len(cmps) > 0 {
 		text += " – " + Phrase(cmps, m.forms)
 	}
-	return &Fact{ID: m.id, Text: text + ".", Cmps: cmps, Chart: rateChart(in, m, e, y, cmps),
+	return &Fact{ID: m.id, Text: text + ".", Cmps: cmps, Chart: rateChart(in, m, e, y, cmps), Headline: rateHeadline(m.noun, cmps, m.forms),
 		Glosses: []string{"odhad", "promile"},
 		Values: fmt.Sprintf("%s ‰ [%s; %s], %d–%d", Dec(1000*e.Rate, 2), Dec(1000*e.Lo, 2), Dec(1000*e.Hi, 2),
 			y-window(in.Model)+1, y)}
@@ -647,14 +704,37 @@ func migrationFact(in Input) *Fact {
 	} else {
 		text += " je " + saldo
 	}
-	cmps := rateCmps(in, migRate, e, y)
+	cmps := verdictCmps(in, migRate, e, y)
 	text += fmt.Sprintf(" %s ‰", Dec(1000*e.Rate, 1))
 	if len(cmps) > 0 {
 		text += " – " + Phrase(cmps, migRate.forms)
 	}
-	return &Fact{ID: "migrace", Text: text + ".", Cmps: cmps, Chart: rateChart(in, migRate, e, y, cmps),
+	return &Fact{ID: "migrace", Text: text + ".", Cmps: cmps, Chart: rateChart(in, migRate, e, y, cmps), Headline: rateHeadline(migRate.noun, cmps, migRate.forms),
 		Glosses: []string{"odhad", "promile"},
 		Values:  fmt.Sprintf("přistěhovalí %s, vystěhovalí %s za %d roky; %s ‰", Int(a), Int(d), w, Dec(1000*e.Rate, 2))}
+}
+
+// rateHeadline: "Úmrtnost je výrazně vyšší než v ČR i v kraji"; "Porodnost se průkazně neliší od
+// srovnávaných skupin".
+func rateHeadline(noun string, cmps []Cmp, f Forms) string {
+	return cmpHeadline(noun, cmps, f, "se průkazně neliší od srovnávaných skupin")
+}
+
+// cmpHeadline: a sentence: noun + "je" + the proven differences, or "je srovnatelná se všemi …"
+// when there are none and everything is similar, else noun + none.
+func cmpHeadline(noun string, cmps []Cmp, f Forms, none string) string {
+	if len(cmps) == 0 {
+		return ""
+	}
+	if p := Proven(cmps, f); p != "" {
+		return noun + " je " + p
+	}
+	for _, c := range cmps {
+		if c.Verdict != Similar {
+			return noun + " " + none
+		}
+	}
+	return noun + " je " + Phrase(cmps, f)
 }
 
 // rateChart: the obec's rate (with its interval) and each comparator's.
@@ -698,7 +778,11 @@ func averageAge(in Input) *Fact {
 	if len(cmps) > 0 {
 		text += " – populace je tedy " + Phrase(cmps, Forms{"starší", "mladší", "přibližně stejně stará jako", true})
 	}
-	return &Fact{ID: "prumerny-vek", Text: text + ".", Cmps: cmps, Chart: ageChart(in), Glosses: []string{"podil"},
+	head := cmpHeadline("Populace", cmps, Forms{"starší", "mladší", "přibližně stejně stará jako", true}, "")
+	if p := Proven(cmps, Forms{"starší", "mladší", "", true}); p == "" {
+		head = "Průměrný věk je " + years1(own)
+	}
+	return &Fact{ID: "prumerny-vek", Text: text + ".", Cmps: cmps, Chart: ageChart(in), Glosses: []string{"podil"}, Headline: head,
 		Values: fmt.Sprintf("%s let (%d)", Dec(own, 2), y)}
 }
 
@@ -752,9 +836,14 @@ func ageCounts(in Input) *Fact {
 		Count(w, "obyvatel", "obyvatelé", "obyvatel"), Plural(w, "je", "jsou", "je"), Pct(w/n),
 		Int(k), Pct(k/n), Int(o), Pct(o/n))
 	return &Fact{ID: "vekove-skupiny", Text: text, ChartRef: "vek-skupiny", ChartTab: "abs", ChartFacet: true,
+		Headline: fmt.Sprintf("Děti tvoří %s, senioři %s obyvatel", Pct(k/n), Pct(o/n)),
 		Values: fmt.Sprintf("k 31. 12. %d", y)}
 }
 
+// ageCompare: the shares of the age groups against each comparator: "vyšší podíl dětí než v ČR".
+// When every group that differs differs from the same comparators in one way, they are named
+// once: "Ve srovnání s krajem i s ČR má město nižší podíl dětí i lidí v produktivním věku a
+// vyšší podíl seniorů."
 func ageCompare(in Input) *Fact {
 	y, n, ok := lastValue(in.Obec.AgeEnd(""))
 	if !ok || n == 0 {
@@ -763,7 +852,12 @@ func ageCompare(in Input) *Fact {
 	groups := []struct{ age, who string }{
 		{kidsAge, "dětí"}, {workAge, "lidí v produktivním věku"}, {oldAge, "seniorů"},
 	}
-	var clauses []string
+	type part struct {
+		who      string
+		notable  []Cmp
+		complete bool // every comparator differs
+	}
+	var parts []part
 	var all []Cmp
 	tab, best := "", 0.0
 	tabOf := map[string]string{kidsAge: "v0", workAge: "v1", oldAge: "v2"} // dash's tab ids
@@ -785,23 +879,139 @@ func ageCompare(in Input) *Fact {
 		}
 		all = append(all, cmps...)
 		if len(notable) > 0 {
-			clauses = append(clauses, Phrase(notable, Forms{"víc " + g.who, "méně " + g.who, "", false}))
+			parts = append(parts, part{g.who, notable, len(notable) == len(cmps)})
 		}
 	}
 	if len(all) == 0 {
 		return nil
 	}
+	head := func(c Cmp) string {
+		h := map[Verdict]string{Higher: "vyšší podíl ", Lower: "nižší podíl "}[c.Verdict]
+		if c.Strong {
+			h = "výrazně " + h
+		}
+		return h
+	}
+	// one set of comparators and one verdict per age group: name the comparators once
+	shared := len(parts) >= 2
+	for _, p := range parts {
+		if len(p.notable) != len(parts[0].notable) {
+			shared = false
+			break
+		}
+		for i, c := range p.notable {
+			if c.With != parts[0].notable[i].With || head(c) != head(p.notable[0]) {
+				shared = false
+			}
+		}
+	}
 	var text string
-	if len(clauses) == 0 {
+	switch {
+	case len(parts) == 0:
 		var where []string
 		for _, c := range in.Comparators {
 			where = append(where, c.Gen)
 		}
 		text = fmt.Sprintf("Podíly dětí, lidí v produktivním věku i seniorů se výrazně neliší od %s.", join(where, " i "))
-	} else {
-		text = fmt.Sprintf("%s má %s.", in.Subject.Short, join(clauses, " a "))
+	case shared:
+		var with []string
+		for _, c := range parts[0].notable {
+			with = append(with, c.With.Ins)
+		}
+		var cmp string
+		if len(with) == len(in.Comparators) && len(with) >= 3 {
+			cmp = "se všemi srovnávanými skupinami"
+		} else {
+			cmp = join(with, " i ")
+		}
+		// "nižší podíl dětí i lidí v produktivním věku a vyšší podíl seniorů"
+		var clauses []string
+		for i := 0; i < len(parts); {
+			h, whos := head(parts[i].notable[0]), []string{parts[i].who}
+			j := i + 1
+			for ; j < len(parts) && head(parts[j].notable[0]) == h; j++ {
+				whos = append(whos, parts[j].who)
+			}
+			clauses = append(clauses, h+join(whos, " i "))
+			i = j
+		}
+		text = fmt.Sprintf("Ve srovnání %s má %s %s.", cmp, strings.ToLower(in.Subject.Short), join(clauses, " a "))
+	default:
+		// neighbouring age groups that differ, each in one way, from the same comparators share
+		// them: "nižší podíl lidí v produktivním věku a vyšší podíl seniorů než v kraji i v ČR"
+		uniform := func(p part) bool {
+			for _, c := range p.notable {
+				if head(c) != head(p.notable[0]) {
+					return false
+				}
+			}
+			return true
+		}
+		same := func(p, q part) bool {
+			if !uniform(p) || !uniform(q) || len(p.notable) != len(q.notable) {
+				return false
+			}
+			for i := range p.notable {
+				if p.notable[i].With != q.notable[i].With {
+					return false
+				}
+			}
+			return true
+		}
+		var clauses []string
+		for i := 0; i < len(parts); {
+			j := i + 1
+			for j < len(parts) && same(parts[i], parts[j]) {
+				j++
+			}
+			if j == i+1 {
+				p := parts[i]
+				clauses = append(clauses, phrase(p.notable, Forms{"vyšší podíl " + p.who, "nižší podíl " + p.who, "", false}, p.complete))
+			} else {
+				var heads, where []string
+				for _, p := range parts[i:j] {
+					heads = append(heads, head(p.notable[0])+p.who)
+				}
+				for _, c := range parts[i].notable {
+					where = append(where, c.With.Loc)
+				}
+				w := join(where, " i ")
+				if parts[i].complete && len(where) >= 3 {
+					w = "ve všech srovnávaných skupinách"
+				}
+				clauses = append(clauses, join(heads, " a ")+" než "+w)
+			}
+			i = j
+		}
+		list := join(clauses, " a ") // "x, y a z"; but not "x a y a z" when a clause has its own "a"
+		if strings.Contains(strings.Join(clauses, ""), " a ") {
+			list = strings.Join(clauses, ", ")
+		}
+		text = fmt.Sprintf("%s má %s.", in.Subject.Short, list)
 	}
-	return &Fact{ID: "vekove-srovnani", Text: text, Cmps: all, ChartRef: "vek-skupiny-srovnani", ChartTab: tab,
+	// the headline names no comparator, so it holds whichever tab the chart is switched to
+	var heads []string // "nižší podíl dětí i lidí v produktivním věku", "vyšší podíl seniorů"
+	last := ""
+	for _, p := range parts {
+		u := true
+		for _, c := range p.notable {
+			u = u && head(c) == head(p.notable[0])
+		}
+		switch h := head(p.notable[0]); {
+		case !u:
+		case h == last:
+			heads[len(heads)-1] += " i " + p.who
+		default:
+			heads, last = append(heads, h+p.who), h
+		}
+	}
+	headline := "Věková skladba je podobná jako ve srovnávaných skupinách"
+	if len(heads) > 0 {
+		headline = in.Subject.Short + " má " + join(heads, " a ")
+	} else if len(parts) > 0 {
+		headline = ""
+	}
+	return &Fact{ID: "vekove-srovnani", Text: text, Cmps: all, ChartRef: "vek-skupiny-srovnani", ChartTab: tab, Headline: headline,
 		Glosses: []string{"podil"}}
 }
 
@@ -830,6 +1040,7 @@ func dependency(in Input) *Fact {
 		"připadá na 100 osob v produktivním věku. %s připadá na 100 obyvatel produktivního věku %s dětí a %s seniorů, "+
 		"celkový index závislosti je tedy %s.", in.Subject.InBare, Dec(d.kids, 0), Dec(d.old, 0), Dec(d.total, 0))
 	return &Fact{ID: "zavislost", Text: text, ChartRef: "zavislost",
+		Headline: fmt.Sprintf("Na 100 lidí v produktivním věku připadá %s dětí a %s seniorů", Dec(d.kids, 0), Dec(d.old, 0)),
 		Values: fmt.Sprintf("%d: %s + %s = %s", y, Dec(d.kids, 1), Dec(d.old, 1), Dec(d.total, 1))}
 }
 
@@ -856,7 +1067,7 @@ func dependencyTrend(in Input) *Fact {
 		why = moreLess(dk, "přibylo dětí", "ubylo dětí")
 	}
 	text := fmt.Sprintf("Index se dlouhodobě %s – od roku %d %s o %s. Trend lze připsat hlavně tomu, že %s.",
-		moreLess(d, "zvyšuje", "snižuje"), y0, moreLess(d, "vzrostl", "klesl"), points(math.Abs(d)), why)
+		moreLess(d, "zvyšuje", "snižuje"), y0, moreLess(d, "vzrostl", "klesl"), points(math.Round(math.Abs(d))), why)
 	return &Fact{ID: "zavislost-trend", Text: text, ChartRef: "zavislost",
 		Values: fmt.Sprintf("děti %s, senioři %s bodu", SignedDec(dk), SignedDec(do))}
 }
@@ -879,7 +1090,32 @@ func dependencyCompare(in Input) *Fact {
 	}
 	text := "Index závislosti je " + Phrase(cmps, Forms{"vyšší", "nižší", "srovnatelný", false}) + "."
 	return &Fact{ID: "zavislost-srovnani", Text: text, Cmps: cmps, ChartRef: "zavislost-srovnani", ChartTab: "celkova",
+		Headline: cmpHeadline("Index závislosti", cmps, Forms{"vyšší", "nižší", "srovnatelný", false}, "se výrazně neliší od srovnávaných skupin"),
 		Glosses: []string{"podil"}}
+}
+
+// agingIndex: seniors per 100 children (index stáří). No chart of its own: it is a tab of the
+// dependency comparison above, so the sentence joins that chart's text instead of adding one.
+func agingIndex(in Input) *Fact {
+	y, ok := lastYear(in.Obec.AgeEnd(kidsAge))
+	if !ok {
+		return nil
+	}
+	at := func(t *dash.Territory) (float64, bool) {
+		k := t.AgeEnd(kidsAge)[y]
+		return 100 * t.AgeEnd(oldAge)[y] / k, k > 0
+	}
+	own, ok := at(in.Obec)
+	if !ok {
+		return nil
+	}
+	cmps := stockCmp(in, own, 5, 15, at, func(v float64) string { return Dec(v, 0) })
+	text := fmt.Sprintf("Na 100 dětí připadá %s %s (index stáří)", Dec(own, 0), Plural(own, "senior", "senioři", "seniorů"))
+	if len(cmps) > 0 {
+		text += " – " + Phrase(cmps, Forms{"víc", "méně", "přibližně stejně jako", true})
+	}
+	return &Fact{ID: "index-stari", Text: text + ".", Cmps: cmps, Glosses: []string{"stari"},
+		Values: fmt.Sprintf("%d: %s", y, Dec(own, 1))}
 }
 
 // ---------------------------------------------------------------- caveats
@@ -897,7 +1133,7 @@ func caveats(in Input) []Fact {
 				"a migrace jsou proto %s za %d roky.", kind, window(in.Model))})
 	}
 	if unusual(in.Obec.Pop(), 2021) {
-		out = append(out, Fact{ID: "scitani", About: "velikost",
+		out = append(out, Fact{ID: "scitani", About: "trend",
 			Text: "Počty obyvatel od roku 2021 navazují na sčítání lidu, takže část změny mezi lety 2020 a 2021 je jen statistická oprava."})
 	}
 	if spike(in.Obec.Migration(), 2022) {

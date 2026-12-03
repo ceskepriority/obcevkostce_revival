@@ -9,6 +9,8 @@ import (
 	"log"
 	"net/http"
 	"path"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -376,14 +378,30 @@ func (a *app) demografie(ctx context.Context, info *obce.Info, sel []obce.Resolv
 			nin.Comparators = append(nin.Comparators, narrative.NewComparator(labels[i+1], "skupina", in.Peers[i], taken))
 		}
 	}
+	cr := func() (*narrative.Comparator, string, error) {
+		g, ok := info.Group("stát")
+		if !ok {
+			return nil, "", nil
+		}
+		rows, err := obce.ItemRows(ctx, a.db, obce.Item{Kind: 'g', ID: g.ID}, dash.Indicators)
+		if err != nil {
+			return nil, "", err
+		}
+		return narrative.NewComparator(g.Label(), "stát", dash.NewTerritory(g.Label(), false, rows), taken), g.ID, nil
+	}
 	if len(nin.Comparators) == 0 { // always compare with something: ČR
-		if g, ok := info.Group("stát"); ok {
-			rows, err := obce.ItemRows(ctx, a.db, obce.Item{Kind: 'g', ID: g.ID}, dash.Indicators)
-			if err != nil {
-				return nil, err
-			}
-			c := narrative.NewComparator(g.Label(), "stát", dash.NewTerritory(g.Label(), false, rows), taken)
-			nin.Comparators, groupOf[c] = append(nin.Comparators, c), g.ID
+		c, id, err := cr()
+		if err != nil {
+			return nil, err
+		}
+		if c != nil {
+			nin.Comparators, groupOf[c] = append(nin.Comparators, c), id
+		}
+	}
+	// the long-term trend needs a region or ČR; a size band alone is biased (see trendCompare)
+	if !slices.ContainsFunc(nin.Comparators, func(c *narrative.Comparator) bool { return c.Type != "velikost" }) {
+		if nin.TrendBase, _, err = cr(); err != nil {
+			return nil, err
 		}
 	}
 	if nin.Ranks, err = a.ranks(ctx, info, nin.Comparators, groupOf); err != nil {
@@ -523,6 +541,24 @@ func (a *app) xlsx(w http.ResponseWriter, r *http.Request) {
 
 // textDoc: the article as Word (.docx) or PDF, with each chart under its paragraph. The page
 // posts the PNGs of its charts (Charta draws them in the browser), by "paragraph/fact" key.
+// chartCaption: the data note of a chart (the first one that exists), for its caption in a
+// document: on the page it hides behind "Poznámka k datům", which a document cannot open.
+func chartCaption(cs ...*dash.Chart) string {
+	for _, c := range cs {
+		if c != nil && c.Spec.DataNote != "" {
+			return "Poznámka k datům: " + plainNote(c.Spec.DataNote)
+		}
+	}
+	return ""
+}
+
+// plainNote: a note without Charta's [text::explanation] markup.
+func plainNote(s string) string {
+	return noteMarkup.ReplaceAllString(s, "$1")
+}
+
+var noteMarkup = regexp.MustCompile(`\[([^\]:]+)::[^\]]*\]`)
+
 func (a *app) textDoc(w http.ResponseWriter, r *http.Request) {
 	info, sel, ok := a.selection(w, r)
 	if !ok {
@@ -582,12 +618,13 @@ func (a *app) textDoc(w http.ResponseWriter, r *http.Request) {
 				for _, f := range b.Charts {
 					if png := pngs[p.ID+"/"+f.ID]; len(png) > 0 {
 						eb.Images = append(eb.Images, png)
+						eb.Captions = append(eb.Captions, chartCaption(art.Charts[f.ChartID()], d.charts[f.ChartID()]))
 					}
 				}
 			}
 			if req.Grafy == "konec" && len(eb.Images) > 0 {
-				atEnd.Blocks = append(atEnd.Blocks, export.Block{Images: eb.Images, Notes: eb.Notes})
-				eb.Images, eb.Notes = nil, ""
+				atEnd.Blocks = append(atEnd.Blocks, export.Block{Images: eb.Images, Captions: eb.Captions, Notes: eb.Notes})
+				eb.Images, eb.Captions, eb.Notes = nil, nil, ""
 			}
 			s.Blocks = append(s.Blocks, eb)
 		}

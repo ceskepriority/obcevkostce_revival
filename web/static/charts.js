@@ -6,6 +6,8 @@ configure({
   dataDir: "data/",
   font: 'ui-monospace, "DejaVu Sans Mono", Menlo, monospace',
   colors: { ink: "#000", ink2: "#222", ink3: "#666", bg: "#fff" },
+  // after the sources in a downloaded PNG (a logo to come)
+  address: "Obce v kostce · obcevkostce.ceske-priority.cz",
 });
 renderAll();
 

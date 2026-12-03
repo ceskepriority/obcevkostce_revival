@@ -92,6 +92,13 @@ templ settings(info *obce.Info, sel []obce.Resolved, art narrative.Article, hasM
 			<div class="set-label">Zobrazené</div>
 			<div class="set-value">
 				@ViewSwitch(raw)
+				if raw && info.Population < 2000 {
+					<p class="raw-warning">
+						U obce této velikosti surové hodnoty silně kolísají: pár narození či stěhování posune porodnost nebo
+						migraci o desítky procent, takže čísla mohou vypadat dramaticky, i když nic neznamenají. Hodnocení
+						v textu (vyšší, nižší, srovnatelná) proto i tady vychází z modelových hodnot.
+					</p>
+				}
 			</div>
 		}
 	</div>
@@ -181,6 +188,7 @@ templ Summary(art narrative.Article) {
 										data-key={ p.ID + "/" + f.ID }
 										data-tab={ fmt.Sprint(f.TabIndex) }
 										data-facet={ fmt.Sprint(f.ChartFacet) }
+										data-title={ f.Headline }
 									></figure>
 								}
 								for _, n := range b.Notes {

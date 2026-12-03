@@ -32,9 +32,18 @@ type Section struct {
 
 // Block of a section; a block of the charts at the end has no text.
 type Block struct {
-	Text   string
-	Images [][]byte
-	Notes  string
+	Text     string
+	Images   [][]byte
+	Captions []string // under each image: its data note ("" = none); parallel to Images
+	Notes    string
+}
+
+// caption of image i of the block ("" = none).
+func (b Block) caption(i int) string {
+	if i < len(b.Captions) {
+		return b.Captions[i]
+	}
+	return ""
 }
 
 // Term of the glossary.
@@ -78,7 +87,7 @@ func (d Doc) Docx(w io.Writer) error {
 			if b.Text != "" {
 				para("", b.Text, "")
 			}
-			for _, img := range b.Images {
+			for i, img := range b.Images {
 				pw, ph := pngSize(img)
 				if pw == 0 || ph == 0 {
 					continue
@@ -96,6 +105,9 @@ func (d Doc) Docx(w io.Writer) error {
 					`<pic:blipFill><a:blip r:embed="%[4]s"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`+
 					`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%[1]d" cy="%[2]d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>`+
 					`</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`, cx, cy, n, id)
+				if c := b.caption(i); c != "" {
+					para("Caption", c, "")
+				}
 			}
 			if b.Notes != "" {
 				para("Note", b.Notes, "")
@@ -191,6 +203,8 @@ const docxStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
  <w:rPr><w:i/><w:color w:val="666666"/><w:sz w:val="20"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Chart"><w:name w:val="Chart"/><w:basedOn w:val="Normal"/>
  <w:pPr><w:keepLines/><w:spacing w:before="120" w:after="240" w:line="240" w:lineRule="auto"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/>
+ <w:pPr><w:spacing w:before="0" w:after="240" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:color w:val="666666"/><w:sz w:val="17"/></w:rPr></w:style>
 </w:styles>`
 
 func esc(s string) string {

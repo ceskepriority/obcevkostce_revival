@@ -93,12 +93,12 @@ func TestDemografieSmallObec(t *testing.T) {
 		Model: dash.ModelInfo{Window: 3, Level: 0.9, Prior: "srovnatelné obce"}})
 	text := a.Plain()
 	for _, want := range []string{
-		"V obci Ves žije 618 obyvatel – jde o 3. největší obec v SO ORP (z 30) a 1 500. největší v ČR (z 6 258).",
+		"V obci Ves žije 618 obyvatel – jde o 3. největší obec v SO ORP (z 30).",
 		"Počet obyvatel dlouhodobě roste",
 		"Obyvatel tu přibývá, zatímco v SO ORP ubylo 1,2\u00a0%.",
-		"Odhadovaná porodnost (živě narození na 1 000 obyvatel) je 12,5 ‰ (24 narozených za 2023–2025) – výrazně vyšší než v SO ORP.",
+		"Odhadovaná porodnost je 12,5 ‰ (za 2023–2025 se narodilo 24\u00a0dětí) – výrazně vyšší než v SO ORP.",
 		"průměrný věk 40,5\u00a0roku – populace je tedy mladší než v SO ORP",
-		"Obec má výrazně víc dětí než v SO ORP",
+		"Ve srovnání se SO ORP má obec výrazně vyšší podíl dětí, vyšší podíl lidí v produktivním věku a výrazně nižší podíl seniorů.",
 		"převažují narození nad zemřelými, v průměru o 2 ročně",
 		"Index závislosti je",
 		"V malé obci",
@@ -238,5 +238,31 @@ func TestSpikeFromUsualLevel(t *testing.T) {
 	}
 	if spike(steady(-170, -150), 2022) {
 		t.Error("an ordinary year is no spike")
+	}
+}
+
+func TestPhraseMergesAndCollapses(t *testing.T) {
+	taken := map[string]bool{}
+	kraj := NewComparator("Kraj X", "kraj", nil, taken)
+	band := NewComparator("Obce", "velikost", nil, taken)
+	cr := NewComparator("Česko", "stát", nil, taken)
+	f := Forms{"vyšší", "nižší", "srovnatelné", false}
+	// an unproven gap joins a proven clause of its direction
+	got := Phrase([]Cmp{
+		{With: kraj, Verdict: Similar},
+		{With: band, Verdict: Uncertain, Lean: Lower, Show: "3,6 ‰"},
+		{With: cr, Verdict: Lower},
+	}, f)
+	if want := "srovnatelné s krajem a nižší než v podobně velkých obcích (3,6 ‰, zde rozdíl není průkazný) i v ČR"; got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	// three groups, one verdict
+	got = Phrase([]Cmp{{With: kraj, Verdict: Higher}, {With: band, Verdict: Higher}, {With: cr, Verdict: Higher}}, f)
+	if want := "vyšší než ve všech srovnávaných skupinách"; got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	got = Phrase([]Cmp{{With: kraj, Verdict: Similar}, {With: band, Verdict: Similar}, {With: cr, Verdict: Similar}}, f)
+	if want := "srovnatelné se všemi srovnávanými skupinami"; got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }

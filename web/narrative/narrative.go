@@ -86,6 +86,9 @@ type Fact struct {
 	ChartFacet bool        // open the chart split into small multiples
 	Glosses    []string
 	About      string // a caveat: the fact whose charts it explains (it is shown under them)
+	// Headline: the chart's title when this fact introduces it, its takeaway ("Ubývá hlavně
+	// stěhováním"); the chart's own name moves into its subtitle. "" = the chart's own title.
+	Headline string
 
 	Eye        bool   // show the eye button: the last fact of the paragraph with this view
 	ChartTitle string // the chart's title (and tab), next to the eye
@@ -312,8 +315,27 @@ type Forms struct {
 // Phrase: "srovnatelná s krajem, výrazně nižší než v podobně velkých obcích i v ČR".
 // Every comparator is named, always in the order of the selection (cmps come in that order),
 // so the groups stand in the same order in every sentence; comparators with the same verdict
-// share one clause, placed where the first of them stands. Unproven gaps follow, hedged.
-func Phrase(cmps []Cmp, f Forms) string {
+// share one clause, placed where the first of them stands. An unproven gap joins a clause of
+// the same direction ("nižší než v ČR i v kraji (3,6 ‰, zde rozdíl není průkazný)"); the
+// others follow, hedged. Three or more groups with one verdict are "všechny srovnávané skupiny".
+func Phrase(cmps []Cmp, f Forms) string { return phrase(cmps, f, true) }
+
+// Proven: Phrase of the proven differences only ("výrazně vyšší než v ČR i v kraji"); "" if none.
+func Proven(cmps []Cmp, f Forms) string {
+	var d []Cmp
+	for _, c := range cmps {
+		if c.Verdict == Higher || c.Verdict == Lower {
+			d = append(d, c)
+		}
+	}
+	if len(d) == 0 {
+		return ""
+	}
+	return phrase(d, f, len(d) == len(cmps))
+}
+
+// phrase: Phrase of cmps, which are every comparator of the selection only when complete.
+func phrase(cmps []Cmp, f Forms, complete bool) string {
 	type clause struct {
 		head  string
 		names []string
@@ -337,6 +359,13 @@ func Phrase(cmps []Cmp, f Forms) string {
 	}
 	var unsure []*clause
 	unsureBy := map[Verdict]*clause{}
+	// directions with a plain (not "výrazně") proven clause take their unproven gaps in
+	plain := map[Verdict]bool{}
+	for _, c := range cmps {
+		if (c.Verdict == Higher || c.Verdict == Lower) && !c.Strong {
+			plain[c.Verdict] = true
+		}
+	}
 	for _, c := range cmps {
 		switch c.Verdict {
 		case Higher, Lower:
@@ -352,6 +381,10 @@ func Phrase(cmps []Cmp, f Forms) string {
 				add(f.Similar+" ", c.With.Ins)
 			}
 		case Uncertain:
+			if plain[c.Lean] {
+				add(word(c.Lean)+" než ", fmt.Sprintf("%s (%s, zde rozdíl není průkazný)", c.With.Loc, c.Show))
+				continue
+			}
 			u := unsureBy[c.Lean]
 			if u == nil {
 				u = &clause{head: word(c.Lean) + " než "}
@@ -367,6 +400,13 @@ func Phrase(cmps []Cmp, f Forms) string {
 			parts = append(parts, c.head+join(c.names, " i "))
 		}
 		return join(parts, " a ")
+	}
+	if complete && len(cmps) >= 3 && len(clauses) == 1 && len(unsure) == 0 && !strings.Contains(strings.Join(clauses[0].names, ""), "(") {
+		all := "ve všech srovnávaných skupinách"
+		if clauses[0].head == f.Similar+" " && !f.SimilarLoc {
+			all = "se všemi srovnávanými skupinami"
+		}
+		return clauses[0].head + all
 	}
 	sure := text(clauses)
 	if len(unsure) == 0 {

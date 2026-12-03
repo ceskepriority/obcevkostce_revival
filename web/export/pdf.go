@@ -64,6 +64,7 @@ func (d Doc) PDF(w io.Writer) error {
 				text(10.5, "", 34, lh, b.Text)
 			}
 			for k, img := range b.Images {
+				caption := b.caption(k)
 				pw, ph := pngSize(img)
 				if pw == 0 || ph == 0 {
 					continue
@@ -77,6 +78,10 @@ func (d Doc) PDF(w io.Writer) error {
 				p.RegisterImageOptionsReader(name, fpdf.ImageOptions{ImageType: "PNG"}, bytes.NewReader(img))
 				p.ImageOptions(name, margin, p.GetY(), textW, h, false, fpdf.ImageOptions{ImageType: "PNG"}, 0, "")
 				p.SetY(p.GetY() + h)
+				if caption != "" {
+					p.Ln(1)
+					text(8, "", 102, 3.8, caption)
+				}
 			}
 			if b.Notes != "" {
 				p.Ln(1)
