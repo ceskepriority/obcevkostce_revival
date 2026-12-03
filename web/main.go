@@ -62,7 +62,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
-	mux.Handle("GET /lib/charta/", http.StripPrefix("/lib/charta/", http.FileServer(http.Dir(*chartaDir))))
+	mux.Handle("GET /lib/charta/", revalidate(http.StripPrefix("/lib/charta/", http.FileServer(http.Dir(*chartaDir)))))
 	mux.HandleFunc("GET /{$}", a.index)
 	mux.HandleFunc("GET /hledat/{mode}", a.search)
 	mux.HandleFunc("POST /skupina", a.saveSet)
@@ -73,6 +73,8 @@ func main() {
 	mux.HandleFunc("GET /obec/{id}/{sel}/demografie", a.dashboard)
 	mux.HandleFunc("GET /obec/{id}/{sel}/data/{file}", a.chartData)
 	mux.HandleFunc("GET /obec/{id}/{sel}/data.xlsx", a.xlsx)
+	mux.HandleFunc("POST /obec/{id}/{sel}/demografie.docx", a.textDoc)
+	mux.HandleFunc("POST /obec/{id}/{sel}/demografie.pdf", a.textDoc)
 	mux.HandleFunc("GET /clenove/{item}", a.members)
 
 	log.Printf("listening on http://%s (%d obcí)", *addr, len(dir.All()))
@@ -84,5 +86,14 @@ func logRequests(h http.Handler) http.Handler {
 		start := time.Now()
 		h.ServeHTTP(w, r)
 		log.Printf("%s %s %s", r.Method, r.URL.RequestURI(), time.Since(start).Round(time.Millisecond))
+	})
+}
+
+// revalidate: the browser asks again (a cheap 304) before using its copy, so a changed
+// Charta is never run from the cache.
+func revalidate(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		h.ServeHTTP(w, r)
 	})
 }

@@ -28,7 +28,7 @@ func TestCzech(t *testing.T) {
 	}
 }
 
-func TestPhraseNamesEveryComparatorStrongestFirst(t *testing.T) {
+func TestPhraseNamesEveryComparatorInSelectionOrder(t *testing.T) {
 	taken := map[string]bool{}
 	orp := NewComparator("SO ORP X", "SO ORP", nil, taken)
 	cr := NewComparator("Česko", "stát", nil, taken)
@@ -40,10 +40,12 @@ func TestPhraseNamesEveryComparatorStrongestFirst(t *testing.T) {
 	}
 	got := Phrase([]Cmp{
 		{With: orp, Verdict: Higher, Interest: 0.95},
-		{With: cr, Verdict: Higher, Strong: true, Interest: 0.99},
 		{With: band, Verdict: Similar},
+		{With: cr, Verdict: Higher, Strong: true, Interest: 0.99},
+		{With: kraj2, Verdict: Higher, Interest: 0.93},
 	}, Forms{"vyšší", "nižší", "srovnatelná", false})
-	if want := "výrazně vyšší než v ČR, vyšší než v SO ORP a srovnatelná s podobně velkými obcemi"; got != want {
+	// the selection's order, whatever the strength; same verdicts share the first one's place
+	if want := "vyšší než v SO ORP i v kraji, srovnatelná s podobně velkými obcemi a výrazně vyšší než v ČR"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -94,7 +96,7 @@ func TestDemografieSmallObec(t *testing.T) {
 		"V obci Ves žije 618 obyvatel – jde o 3. největší obec v SO ORP (z 30) a 1 500. největší v ČR (z 6 258).",
 		"Počet obyvatel dlouhodobě roste",
 		"Obyvatel tu přibývá, zatímco v SO ORP ubylo 1,2\u00a0%.",
-		"je 12,5 ‰ – výrazně vyšší než v SO ORP.",
+		"Odhadovaná porodnost (živě narození na 1 000 obyvatel) je 12,5 ‰ (24 narozených za 2023–2025) – výrazně vyšší než v SO ORP.",
 		"průměrný věk 40,5\u00a0roku – populace je tedy mladší než v SO ORP",
 		"Obec má výrazně víc dětí než v SO ORP",
 		"převažují narození nad zemřelými, v průměru o 2 ročně",
@@ -184,8 +186,57 @@ func TestPhraseHedgesUnprovenGaps(t *testing.T) {
 		{With: band, Verdict: Uncertain, Lean: Lower, Show: "3,8 ‰", Interest: 0.73},
 		{With: cr, Verdict: Uncertain, Lean: Lower, Show: "5,3 ‰", Interest: 0.8},
 	}, f)
-	want := "srovnatelné se SO ORP; nižší než v ČR (5,3 ‰) i v podobně velkých obcích (3,8 ‰), u obce této velikosti to ale může být náhoda"
+	want := "srovnatelné se SO ORP; nižší než v podobně velkých obcích (3,8 ‰) i v ČR (5,3 ‰), rozdíl ale není průkazný"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestBlocksSplitAtNewCharts(t *testing.T) {
+	a := Article{Paragraphs: []Paragraph{{ID: "p", Facts: []Fact{
+		{ID: "intro"}, {ID: "a", ChartRef: "x"}, {ID: "a2", ChartRef: "x"}, {ID: "none"},
+		{ID: "b", ChartRef: "y"}, {ID: "c", ChartRef: "z"}, {ID: "back", ChartRef: "x"},
+	}}}, Caveats: []Fact{{ID: "n1", About: "b"}, {ID: "n2", About: "missing"}}}
+	a.finish(nil)
+	var got []string
+	for _, b := range a.Paragraphs[0].Blocks {
+		var ids, charts, notes []string
+		for _, f := range b.Facts {
+			ids = append(ids, f.ID)
+		}
+		for _, f := range b.Charts {
+			charts = append(charts, f.ChartRef)
+		}
+		for _, f := range b.Notes {
+			notes = append(notes, f.ID)
+		}
+		got = append(got, strings.Join(ids, ",")+"|"+strings.Join(charts, ",")+"|"+strings.Join(notes, ","))
+	}
+	want := []string{"intro,a,a2,none|x|", "b|y|n1", "c,back|z|"}
+	if strings.Join(got, " / ") != strings.Join(want, " / ") {
+		t.Errorf("blocks %v, want %v", got, want)
+	}
+	if len(a.Loose) != 1 || a.Loose[0].ID != "n2" {
+		t.Errorf("loose %v, want n2", a.Loose)
+	}
+}
+
+func TestSpikeFromUsualLevel(t *testing.T) {
+	steady := func(level, y22 float64) dash.Values {
+		v := dash.Values{}
+		for y := 2010; y <= 2025; y++ {
+			v[y] = level + float64(y%3*10)
+		}
+		v[2022] = y22
+		return v
+	}
+	if !spike(steady(-170, 240), 2022) {
+		t.Error("a town that usually loses 170 a year and gains 240 has a spike")
+	}
+	if !spike(steady(5, 90), 2022) {
+		t.Error("+90 against about +5 a year is a spike")
+	}
+	if spike(steady(-170, -150), 2022) {
+		t.Error("an ordinary year is no spike")
 	}
 }

@@ -20,6 +20,7 @@ type Input struct {
 	Comparators []*Comparator // groups of the selection, in order; at least one
 	Ranks       *Ranks        // population ranks; nil if unknown
 	Model       dash.ModelInfo
+	Raw         bool // the obec's actual rates (averages over the window), not the model's estimates
 	Sources     []dash.Source
 }
 
@@ -41,18 +42,23 @@ const (
 )
 
 // Glossary of the demography article.
-func Glossary(m dash.ModelInfo) map[string]Gloss {
+func Glossary(m dash.ModelInfo, raw bool) map[string]Gloss {
+	rates := fmt.Sprintf("U menších obcí kolísá počet narozených, zemřelých i stěhování náhodou. Míry obce jsou proto "+
+		"odhady za %d roky, doplněné o zkušenost srovnatelných obcí (%s). Takový odhad je spolehlivější než samotný průměr "+
+		"těch let, který u malé obce posouvá i pár náhodných narození či stěhování; u velkých obcí se oba téměř neliší.",
+		window(m), m.Prior)
+	if raw {
+		rates = fmt.Sprintf("Míry obce jsou skutečné průměry za %d roky. U menších obcí kolísá počet narozených, "+
+			"zemřelých i stěhování náhodou, takže se mohou výrazně lišit od modelových hodnot.", window(m))
+	}
 	return map[string]Gloss{
-		"odhad": {"odhad", "Porodnost, úmrtnost, migrace", fmt.Sprintf("U menších obcí kolísá počet narozených, "+
-			"zemřelých i stěhování náhodou. Míry obce jsou proto odhady za %d roky, doplněné o zkušenost srovnatelných obcí "+
-			"(%s); u velkých obcí se téměř neliší od skutečnosti. „Vyšší/nižší“ znamená, že rozdíl je skutečný "+
-			"s pravděpodobností přes 90 %%, „výrazně“ přes 97,5 %%; „srovnatelná“ rozdíl pod 1 ‰ (u migrace 2 ‰). "+
-			"Větší, ale nepotvrzený rozdíl text uvádí s poznámkou, že může jít o náhodu.", window(m), m.Prior)},
+		"odhad": {"odhad", "Porodnost, úmrtnost, migrace", rates + " „Vyšší/nižší“ znamená, že rozdíl je skutečný " +
+			"s pravděpodobností přes 90 %, „výrazně“ přes 97,5 %; „srovnatelná“ rozdíl pod 1 ‰ (u migrace 2 ‰). " +
+			"Větší, ale nepotvrzený rozdíl text uvádí s poznámkou, že není průkazný."},
 		"promile": {"promile", "‰ (promile)", "Počet událostí za rok na 1 000 obyvatel."},
 		"podil": {"podil", "Věk: více/méně, starší/mladší", "U podílů věkových skupin, průměrného věku a indexu " +
-			"závislosti je rozdíl uveden, jen když je větší než dvojnásobek toho, co by u obce této velikosti způsobila náhoda, " +
-			"a zároveň aspoň 1 procentní bod (1 rok, 2 body indexu). „Výrazně“: aspoň 5 bodů (3 roky, 8 bodů indexu). " +
-			"Rozdíl nad tuto hranici, ale v mezích náhody text uvádí s poznámkou, že může jít o náhodu."},
+			"závislosti je rozdíl uveden od 1 procentního bodu (1 roku, 2 bodů indexu), „výrazně“ od 5 bodů (3 let, 8 bodů " +
+			"indexu). Údaje zahrnují všechny obyvatele, nejde o vzorek, takže rozdíl není dílem náhody."},
 		"srovnani": {"srovnani", "Srovnání", "Text porovnává obec se skupinami ve výběru srovnání nahoře; " +
 			"změníte je tlačítkem „změnit srovnání“."},
 	}
@@ -85,7 +91,7 @@ func Demografie(in Input) Article {
 	add("vek", "Věk", averageAge(in), ageing(in), ageCounts(in), ageCompare(in))
 	add("zavislost", "Index závislosti", dependency(in), dependencyTrend(in), dependencyCompare(in))
 	a.Caveats = caveats(in)
-	a.finish(Glossary(in.Model))
+	a.finish(Glossary(in.Model, in.Raw))
 	return a
 }
 
@@ -193,10 +199,10 @@ func sumWindow(v dash.Values, y, w int) (float64, bool) {
 	return s, true
 }
 
-// stockCmp compares a value of the obec with each comparator: a difference counts
-// when it exceeds both `min` and twice the standard error `se` of the obec's value;
-// it is strong from `strong`.
-func stockCmp(in Input, own, se, min, strong float64, value func(t *dash.Territory) (float64, bool), unit func(float64) string) []Cmp {
+// stockCmp compares a value of the obec with each comparator: a difference counts from
+// `min` and is strong from `strong`. The values count every inhabitant, not a sample, so a
+// difference is not put down to chance.
+func stockCmp(in Input, own, min, strong float64, value func(t *dash.Territory) (float64, bool), unit func(float64) string) []Cmp {
 	var out []Cmp
 	for _, c := range in.Comparators {
 		v, ok := value(c.T)
@@ -204,14 +210,12 @@ func stockCmp(in Input, own, se, min, strong float64, value func(t *dash.Territo
 			continue
 		}
 		d := own - v
-		cmp := Cmp{With: c, Value: v, Interest: math.Abs(d) / math.Max(se, 1e-9),
-			Test: fmt.Sprintf("%s vs %s, 2σ = %s", unit(own), unit(v), unit(2*se))}
+		cmp := Cmp{With: c, Value: v, Interest: math.Abs(d) / min,
+			Test: fmt.Sprintf("%s vs %s, hranice %s", unit(own), unit(v), unit(min))}
 		cmp.Show = unit(v)
 		switch {
 		case math.Abs(d) < min:
 			cmp.Verdict = Similar
-		case math.Abs(d) <= 2*se:
-			cmp.Verdict, cmp.Lean = Uncertain, verdict(d > 0)
 		default:
 			cmp.Verdict, cmp.Strong = verdict(d > 0), math.Abs(d) >= strong
 		}
@@ -521,26 +525,33 @@ func naturalRecent(in Input) *Fact {
 // rateMeasure: a rate compared through the model.
 type rateMeasure struct {
 	id, noun, def string
-	margin        float64 // ‰: a smaller gap is "srovnatelná", a bigger one uncertain unless proven
+	count         [3]string // the events, after a number: "narozený", "narození", "narozených"
+	margin        float64   // ‰: a smaller gap is "srovnatelná", a bigger one uncertain unless proven
 	forms         Forms
 	est           func(t *dash.Territory) dash.Ests
 	raw           func(t *dash.Territory) dash.Values
 }
 
 var (
-	birthRate = rateMeasure{"porodnost", "Porodnost", "živě narození na 1 000 obyvatel", 1,
+	birthRate = rateMeasure{"porodnost", "Porodnost", "živě narození na 1 000 obyvatel",
+		[3]string{"narozený", "narození", "narozených"}, 1,
 		Forms{"vyšší", "nižší", "srovnatelná", false}, (*dash.Territory).BirthsM, (*dash.Territory).Births}
-	deathRate = rateMeasure{"umrtnost", "Úmrtnost", "zemřelí na 1 000 obyvatel", 1,
+	deathRate = rateMeasure{"umrtnost", "Úmrtnost", "zemřelí na 1 000 obyvatel",
+		[3]string{"zemřelý", "zemřelí", "zemřelých"}, 1,
 		Forms{"vyšší", "nižší", "srovnatelná", false}, (*dash.Territory).DeathsM, (*dash.Territory).Deaths}
-	migRate = rateMeasure{"migrace", "Saldo migrace", "přistěhovalí minus vystěhovalí na 1 000 obyvatel", 2,
+	migRate = rateMeasure{"migrace", "Saldo migrace", "přistěhovalí minus vystěhovalí na 1 000 obyvatel",
+		[3]string{}, 2,
 		Forms{"vyšší", "nižší", "srovnatelné", false}, (*dash.Territory).MigrationM, (*dash.Territory).Migration}
 )
+
+// modelled: the text and charts give the model's estimate of the obec's rate.
+func modelled(in Input, m rateMeasure) bool { return !in.Raw && len(m.est(in.Obec)) > 0 }
 
 // obecRate: the obec's modelled rate in the window ending in its last year, or
 // without a model the observed one with a Poisson variance.
 func obecRate(in Input, m rateMeasure) (dash.Est, int, bool) {
 	w := window(in.Model)
-	if est := m.est(in.Obec); len(est) > 0 {
+	if est := m.est(in.Obec); len(est) > 0 && !in.Raw {
 		y := 0
 		for k := range est {
 			y = max(y, k)
@@ -599,7 +610,15 @@ func rateFact(in Input, m rateMeasure) *Fact {
 		return nil
 	}
 	cmps := rateCmps(in, m, e, y)
-	text := fmt.Sprintf("%s (%s) je %s ‰", m.noun, m.def, Dec(1000*e.Rate, 1))
+	noun := m.noun
+	if modelled(in, m) {
+		noun = "Odhadovaná " + strings.ToLower(noun)
+	}
+	text := fmt.Sprintf("%s (%s) je %s ‰", noun, m.def, Dec(1000*e.Rate, 1))
+	w := window(in.Model)
+	if n, ok := sumWindow(m.raw(in.Obec), y, w); ok { // the events themselves: plainly a fact
+		text += fmt.Sprintf(" (%s %s za %d–%d)", Int(n), Plural(n, m.count[0], m.count[1], m.count[2]), y-w+1, y)
+	}
 	if len(cmps) > 0 {
 		text += " – " + Phrase(cmps, m.forms)
 	}
@@ -617,12 +636,16 @@ func migrationFact(in Input) *Fact {
 	}
 	a, ok1 := sumWindow(in.Obec.Get(arrivals, nil), y, w)
 	d, ok2 := sumWindow(in.Obec.Get(departures, nil), y, w)
+	saldo := "saldo migrace"
+	if modelled(in, migRate) {
+		saldo = "odhadované saldo migrace"
+	}
 	text := "V posledních letech"
 	if ok1 && ok2 {
-		text += fmt.Sprintf(" se do obce ročně přistěhuje v průměru %s lidí a odstěhuje %s; saldo migrace je",
-			Int(a/float64(w)), Int(d/float64(w)))
+		text += fmt.Sprintf(" se do obce ročně přistěhuje v průměru %s lidí a odstěhuje %s; %s je",
+			Int(a/float64(w)), Int(d/float64(w)), saldo)
 	} else {
-		text += " je saldo migrace"
+		text += " je " + saldo
 	}
 	cmps := rateCmps(in, migRate, e, y)
 	text += fmt.Sprintf(" %s ‰", Dec(1000*e.Rate, 1))
@@ -637,15 +660,17 @@ func migrationFact(in Input) *Fact {
 // rateChart: the obec's rate (with its interval) and each comparator's.
 func rateChart(in Input, m rateMeasure, e dash.Est, y int, cmps []Cmp) *dash.Chart {
 	w := window(in.Model)
-	label := in.Obec.Label
-	if len(m.est(in.Obec)) > 0 {
+	label, id, note := in.Obec.Label, "fakt-"+m.id, "Obec: odhad za %d roky (viz „Jak to měříme“); skupiny: skutečnost za stejné roky."
+	if in.Raw {
+		id, note = id+"-surove", "Obec i skupiny: skutečnost, průměr za %d roky."
+	} else if modelled(in, m) {
 		label += " (odhad)"
 	}
 	rows := []map[string]any{{"uzemi": label, "hodnota": 1000 * e.Rate, "od": 1000 * e.Lo, "do": 1000 * e.Hi, "obec": true}}
 	for _, c := range cmps {
 		rows = append(rows, map[string]any{"uzemi": c.With.Label, "hodnota": 1000 * c.Value, "od": nil, "do": nil, "obec": false})
 	}
-	return dash.NewChart("fakt-"+m.id, []string{"uzemi", "hodnota", "od", "do", "obec"}, rows, dash.ChartArgs{
+	return dash.NewChart(id, []string{"uzemi", "hodnota", "od", "do", "obec"}, rows, dash.ChartArgs{
 		Type: "bar", Title: m.noun + ": obec a srovnání",
 		Subtitle: fmt.Sprintf("%s, průměr let %d–%d", m.def, y-w+1, y),
 		Aes: []dash.Aes{{Type: "x", Field: "uzemi", Label: "Území"},
@@ -654,7 +679,7 @@ func rateChart(in Input, m rateMeasure, e dash.Est, y int, cmps []Cmp) *dash.Cha
 			{"field": "od", "label": "Obec, dolní mez 90 %", "unit": "‰"},
 			{"field": "do", "label": "Obec, horní mez 90 %", "unit": "‰"}}},
 		Sources: in.Sources,
-		Note:    "Obec: odhad za " + fmt.Sprint(w) + " roky (viz „Jak to měříme“); skupiny: skutečnost za stejné roky.",
+		Note:    fmt.Sprintf(note, w),
 	})
 }
 
@@ -665,8 +690,7 @@ func averageAge(in Input) *Fact {
 	if !ok {
 		return nil
 	}
-	se := 22 / math.Sqrt(math.Max(in.Obec.Pop()[y], 1)) // sd of age in a population ≈ 22 years
-	cmps := stockCmp(in, own, se, 1, 3, func(t *dash.Territory) (float64, bool) {
+	cmps := stockCmp(in, own, 1, 3, func(t *dash.Territory) (float64, bool) {
 		v, ok := t.Get(avgAge, nil)[y]
 		return v, ok
 	}, func(v float64) string { return years1(v) })
@@ -745,8 +769,7 @@ func ageCompare(in Input) *Fact {
 	tabOf := map[string]string{kidsAge: "v0", workAge: "v1", oldAge: "v2"} // dash's tab ids
 	for _, g := range groups {
 		p := in.Obec.AgeEnd(g.age)[y] / n
-		se := math.Sqrt(p * (1 - p) / n)
-		cmps := stockCmp(in, 100*p, 100*se, 1, 5, func(t *dash.Territory) (float64, bool) {
+		cmps := stockCmp(in, 100*p, 1, 5, func(t *dash.Territory) (float64, bool) {
 			tt := t.AgeEnd("")[y]
 			return 100 * t.AgeEnd(g.age)[y] / tt, tt > 0
 		}, func(v float64) string { return Dec(v, 1) + " %" })
@@ -847,10 +870,7 @@ func dependencyCompare(in Input) *Fact {
 	if !ok || d.n == 0 {
 		return nil
 	}
-	// standard error of 100 × dependents / working when the dependents' share p is binomial
-	p := (d.n - d.work) / d.n
-	se := 100 * d.n / (d.work * d.work) * math.Sqrt(d.n*p*(1-p))
-	cmps := stockCmp(in, d.total, se, 2, 8, func(t *dash.Territory) (float64, bool) {
+	cmps := stockCmp(in, d.total, 2, 8, func(t *dash.Territory) (float64, bool) {
 		x, ok := dependencyAt(t, y)
 		return x.total, ok
 	}, func(v float64) string { return Dec(v, 1) })
@@ -868,16 +888,20 @@ func caveats(in Input) []Fact {
 	var out []Fact
 	mid := in.Obec.Mid()
 	if y, ok := lastYear(mid); ok && mid[y] < 1000 {
-		out = append(out, Fact{ID: "mala-obec", Glosses: []string{"odhad"},
+		kind := "odhady"
+		if in.Raw {
+			kind = "průměry"
+		}
+		out = append(out, Fact{ID: "mala-obec", About: "porodnost", Glosses: []string{"odhad"},
 			Text: fmt.Sprintf("V malé obci se jednotlivé roky liší o pár lidí, které nic neznamenají; porodnost, úmrtnost "+
-				"a migrace jsou proto odhady za %d roky.", window(in.Model))})
+				"a migrace jsou proto %s za %d roky.", kind, window(in.Model))})
 	}
 	if unusual(in.Obec.Pop(), 2021) {
-		out = append(out, Fact{ID: "scitani",
+		out = append(out, Fact{ID: "scitani", About: "velikost",
 			Text: "Počty obyvatel od roku 2021 navazují na sčítání lidu, takže část změny mezi lety 2020 a 2021 je jen statistická oprava."})
 	}
 	if spike(in.Obec.Migration(), 2022) {
-		out = append(out, Fact{ID: "uprchlici",
+		out = append(out, Fact{ID: "uprchlici", About: "pricina",
 			Text: "Ve stěhování v roce 2022 se projevuje započítání uprchlíků z Ukrajiny s dočasnou ochranou."})
 	}
 	return out
@@ -903,21 +927,36 @@ func unusual(v dash.Values, y int) bool {
 	return math.Abs(a-b) > 2*ds[len(ds)/2] && math.Abs(a-b) >= 10
 }
 
-// spike: the value in year y is well above its typical size.
+// spike: the value in year y is well above its usual level: further above the median of the other
+// years than three times their typical spread (and by at least 10). Measured from the level, not
+// from zero, so a town that usually loses 170 people a year and gains 240 counts too.
 func spike(v dash.Values, y int) bool {
 	x, ok := v[y]
 	if !ok {
 		return false
 	}
-	var ds []float64
+	var others []float64
 	for k, c := range v {
 		if k != y {
-			ds = append(ds, math.Abs(c))
+			others = append(others, c)
 		}
 	}
-	if len(ds) < 5 {
+	if len(others) < 5 {
 		return false
 	}
-	sort.Float64s(ds)
-	return x > 2*ds[len(ds)/2] && x >= 10
+	med := median(others)
+	dev := make([]float64, len(others))
+	for i, c := range others {
+		dev[i] = math.Abs(c - med)
+	}
+	return x-med > 3*median(dev) && x-med >= 10
+}
+
+func median(v []float64) float64 {
+	s := append([]float64(nil), v...)
+	sort.Float64s(s)
+	if n := len(s); n%2 == 1 {
+		return s[n/2]
+	}
+	return (s[len(s)/2-1] + s[len(s)/2]) / 2
 }

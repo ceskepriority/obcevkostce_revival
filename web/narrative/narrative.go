@@ -10,7 +10,6 @@ package narrative
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 
 	"obcevkostce/web/dash"
@@ -86,6 +85,7 @@ type Fact struct {
 	ChartTab   string      // the tab the chart opens on ("" = its first)
 	ChartFacet bool        // open the chart split into small multiples
 	Glosses    []string
+	About      string // a caveat: the fact whose charts it explains (it is shown under them)
 
 	Eye        bool   // show the eye button: the last fact of the paragraph with this view
 	ChartTitle string // the chart's title (and tab), next to the eye
@@ -112,6 +112,45 @@ func (f Fact) ChartID() string {
 type Paragraph struct {
 	ID, Title string
 	Facts     []Fact
+	Blocks    []Block // the facts split by chart (set by finish)
+}
+
+// Block is a run of sentences with the charts they introduce: a new block starts at each
+// sentence with a chart (view) the paragraph has not shown yet. On the page each block's
+// charts sit beside it, in the documents under it.
+type Block struct {
+	Facts  []Fact
+	Charts []Fact // the facts whose view the block shows, in order of first use
+	Notes  []Fact // caveats about these charts
+}
+
+// Text of the block's sentences.
+func (b Block) Text() string {
+	var s []string
+	for _, f := range b.Facts {
+		s = append(s, f.Text)
+	}
+	return strings.Join(s, " ")
+}
+
+// blocks splits the paragraph's facts; see Block.
+func (p Paragraph) blocks() []Block {
+	var out []Block
+	seen := map[string]bool{}
+	for _, f := range p.Facts {
+		v := f.View()
+		fresh := v != "" && !seen[v]
+		if len(out) == 0 || (fresh && len(out[len(out)-1].Charts) > 0) {
+			out = append(out, Block{})
+		}
+		b := &out[len(out)-1]
+		b.Facts = append(b.Facts, f)
+		if fresh {
+			seen[v] = true
+			b.Charts = append(b.Charts, f)
+		}
+	}
+	return out
 }
 
 // FirstEye is the key of the paragraph's first eye (opened by default), "" if it has none.
@@ -124,10 +163,25 @@ func (p Paragraph) FirstEye() string {
 	return ""
 }
 
+// Charts: the facts that show a chart, one per view (chart, tab, split), in the order of the
+// first sentence that uses it.
+func (p Paragraph) Charts() []Fact {
+	var out []Fact
+	seen := map[string]bool{}
+	for _, f := range p.Facts {
+		if v := f.View(); v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // Article is the composed text.
 type Article struct {
 	Paragraphs  []Paragraph
-	Caveats     []Fact
+	Caveats     []Fact // all of them; each also sits in the block of the fact it is about
+	Loose       []Fact // caveats with no block to sit in (their fact is not in the text)
 	Glossary    []Gloss
 	Comparators []*Comparator
 	Charts      map[string]*dash.Chart // charts made for facts, by id
@@ -199,6 +253,15 @@ func (a *Article) finish(glossary map[string]Gloss) {
 			fs[j].Eye = v != "" && last[v] == j
 		}
 	}
+	// blocks, and each caveat under the charts of the fact it is about
+	for i := range a.Paragraphs {
+		a.Paragraphs[i].Blocks = a.Paragraphs[i].blocks()
+	}
+	for _, c := range a.Caveats {
+		if !a.place(c) {
+			a.Loose = append(a.Loose, c)
+		}
+	}
 	a.Charts = map[string]*dash.Chart{}
 	used := map[string]bool{}
 	visit := func(f Fact) {
@@ -222,6 +285,22 @@ func (a *Article) finish(glossary map[string]Gloss) {
 	}
 }
 
+// place puts caveat c into the block that holds the fact it is about.
+func (a *Article) place(c Fact) bool {
+	for i := range a.Paragraphs {
+		for j := range a.Paragraphs[i].Blocks {
+			b := &a.Paragraphs[i].Blocks[j]
+			for _, f := range b.Facts {
+				if c.About != "" && f.ID == c.About {
+					b.Notes = append(b.Notes, c)
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // Forms of a comparison phrase for one measure: "vyšší", "nižší",
 // and how to say "about the same": "srovnatelná s" + Ins, or "přibližně stejně stará jako" + Loc.
 type Forms struct {
@@ -230,74 +309,74 @@ type Forms struct {
 	SimilarLoc    bool // Similar takes the locative ("jako v ČR") instead of the instrumental ("s ČR")
 }
 
-// Phrase: "výrazně vyšší než v ČR, vyšší než v SO ORP a srovnatelná s podobně velkými obcemi".
-// Every comparator is named; differences come first, the strongest first.
+// Phrase: "srovnatelná s krajem, výrazně nižší než v podobně velkých obcích i v ČR".
+// Every comparator is named, always in the order of the selection (cmps come in that order),
+// so the groups stand in the same order in every sentence; comparators with the same verdict
+// share one clause, placed where the first of them stands. Unproven gaps follow, hedged.
 func Phrase(cmps []Cmp, f Forms) string {
-	groups := []struct {
-		v      Verdict
-		strong bool
-		head   string
-	}{
-		{Higher, true, "výrazně " + f.Higher + " než "}, {Higher, false, f.Higher + " než "},
-		{Lower, true, "výrazně " + f.Lower + " než "}, {Lower, false, f.Lower + " než "},
+	type clause struct {
+		head  string
+		names []string
 	}
-	var parts []string
-	for _, g := range groups {
-		var names []string
-		for _, c := range sorted(cmps) {
-			if c.Verdict == g.v && c.Strong == g.strong {
-				names = append(names, c.With.Loc)
-			}
+	var clauses []*clause
+	byHead := map[string]*clause{}
+	add := func(head, name string) {
+		c := byHead[head]
+		if c == nil {
+			c = &clause{head: head}
+			byHead[head] = c
+			clauses = append(clauses, c)
 		}
-		if len(names) > 0 {
-			parts = append(parts, g.head+join(names, " i "))
-		}
+		c.names = append(c.names, name)
 	}
-	var same []string
+	word := func(v Verdict) string {
+		if v == Higher {
+			return f.Higher
+		}
+		return f.Lower
+	}
+	var unsure []*clause
+	unsureBy := map[Verdict]*clause{}
 	for _, c := range cmps {
-		if c.Verdict == Similar {
+		switch c.Verdict {
+		case Higher, Lower:
+			head := word(c.Verdict) + " než "
+			if c.Strong {
+				head = "výrazně " + head
+			}
+			add(head, c.With.Loc)
+		case Similar:
 			if f.SimilarLoc {
-				same = append(same, c.With.Loc)
+				add(f.Similar+" ", c.With.Loc)
 			} else {
-				same = append(same, c.With.Ins)
+				add(f.Similar+" ", c.With.Ins)
 			}
-		}
-	}
-	if len(same) > 0 {
-		parts = append(parts, f.Similar+" "+join(same, " i "))
-	}
-	text := join(parts, " a ")
-	// gaps within chance: which way, with the values, and a warning
-	var unsure []string
-	for _, v := range []Verdict{Higher, Lower} {
-		var names []string
-		for _, c := range sorted(cmps) {
-			if c.Verdict == Uncertain && c.Lean == v {
-				names = append(names, fmt.Sprintf("%s (%s)", c.With.Loc, c.Show))
+		case Uncertain:
+			u := unsureBy[c.Lean]
+			if u == nil {
+				u = &clause{head: word(c.Lean) + " než "}
+				unsureBy[c.Lean] = u
+				unsure = append(unsure, u)
 			}
-		}
-		if len(names) > 0 {
-			word := f.Higher
-			if v == Lower {
-				word = f.Lower
-			}
-			unsure = append(unsure, word+" než "+join(names, " i "))
+			u.names = append(u.names, fmt.Sprintf("%s (%s)", c.With.Loc, c.Show))
 		}
 	}
-	if len(unsure) > 0 {
-		u := join(unsure, " a ") + ", u obce této velikosti to ale může být náhoda"
-		if text == "" {
-			return u
+	text := func(cs []*clause) string {
+		var parts []string
+		for _, c := range cs {
+			parts = append(parts, c.head+join(c.names, " i "))
 		}
-		return text + "; " + u
+		return join(parts, " a ")
 	}
-	return text
-}
-
-func sorted(cmps []Cmp) []Cmp {
-	out := append([]Cmp{}, cmps...)
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Interest > out[j].Interest })
-	return out
+	sure := text(clauses)
+	if len(unsure) == 0 {
+		return sure
+	}
+	u := text(unsure) + ", rozdíl ale není průkazný"
+	if sure == "" {
+		return u
+	}
+	return sure + "; " + u
 }
 
 // join: "a", "a i b", "a, b i c".

@@ -35,8 +35,16 @@ templ Layout(title string, charts bool) {
 }
 
 // Facts: "Město · kód 596230 · 9 716 obyvatel (31. 12. 2025) · Kraj Vysočina · SO ORP …"
+// Facts: the line of facts under the title; it wraps only between facts.
 templ Facts(info *obce.Info) {
-	<p class="muted">{ strings.Join(FactLines(info), " · ") }</p>
+	<p class="muted facts">
+		for i, f := range FactLines(info) {
+			if i > 0 {
+				{ " · " }
+			}
+			<span>{ f }</span>
+		}
+	</p>
 }
 
 // FactLines: the facts about the obec, also on the Info sheet of the export.

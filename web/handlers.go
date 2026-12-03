@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -204,7 +205,19 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	render(w, r, views.Dashboard(info, sel, d.pairs, d.summary, d.hasModel, r.URL.Query().Get("pohled") == "odhad"))
+	raw := d.hasModel && rawView(r)
+	render(w, r, views.Dashboard(info, sel, d.article(raw), d.hasModel, raw))
+}
+
+// rawView: the page shows the actual values ("?pohled=surove") rather than the model's.
+func rawView(r *http.Request) bool { return r.URL.Query().Get("pohled") == "surove" }
+
+// article: the text with the model's estimates or with the actual values.
+func (d *dashData) article(raw bool) narrative.Article {
+	if raw && d.hasModel {
+		return d.summaryRaw
+	}
+	return d.summary
 }
 
 // chartData serves {chart}.json and {chart}.csv for Charta.
@@ -247,11 +260,11 @@ func (a *app) chartData(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------- charts
 
 type dashData struct {
-	charts   map[string]*dash.Chart
-	pairs    []dash.Pair
-	summary  narrative.Article
-	hasModel bool
-	at       time.Time
+	charts     map[string]*dash.Chart
+	summary    narrative.Article // with the model's estimates, where the obec has them
+	summaryRaw narrative.Article // with the actual rates (only when the obec has estimates)
+	hasModel   bool
+	at         time.Time
 }
 
 // chartCache keeps computed dashboards for a while, so the page and its
@@ -347,7 +360,7 @@ func (a *app) demografie(ctx context.Context, info *obce.Info, sel []obce.Resolv
 			return nil, err
 		}
 	}
-	charts, pairs := dash.Demografie(in)
+	charts, _ := dash.Demografie(in) // the text shows the charts it needs
 
 	// the article compares with every group of the selection (individual obce are left out)
 	nin := narrative.Input{Subject: narrative.NewSubject(info.TypeLabel(), info.Name), Obec: in.Obec,
@@ -376,12 +389,19 @@ func (a *app) demografie(ctx context.Context, info *obce.Info, sel []obce.Resolv
 	if nin.Ranks, err = a.ranks(ctx, info, nin.Comparators, groupOf); err != nil {
 		return nil, err
 	}
-	summary := narrative.Demografie(nin)
-	for id, c := range summary.Charts {
-		charts[id] = c
+	d := &dashData{charts: charts, hasModel: in.Obec.HasModel(), at: time.Now()}
+	d.summary = narrative.Demografie(nin)
+	if d.hasModel { // the same text with the actual rates; its rate charts have their own ids
+		nin.Raw = true
+		d.summaryRaw = narrative.Demografie(nin)
 	}
-	summary.SetChartTitles(charts)
-	d := &dashData{charts: charts, pairs: pairs, summary: summary, hasModel: in.Obec.HasModel(), at: time.Now()}
+	for _, s := range []*narrative.Article{&d.summary, &d.summaryRaw} {
+		for id, c := range s.Charts {
+			charts[id] = c
+		}
+	}
+	d.summary.SetChartTitles(charts)
+	d.summaryRaw.SetChartTitles(charts)
 	a.cache.put(key, d)
 	return d, nil
 }
@@ -499,4 +519,111 @@ func (a *app) xlsx(w http.ResponseWriter, r *http.Request) {
 	if err := f.Write(w); err != nil {
 		log.Printf("%s: %v", r.URL.Path, err)
 	}
+}
+
+// textDoc: the article as Word (.docx) or PDF, with each chart under its paragraph. The page
+// posts the PNGs of its charts (Charta draws them in the browser), by "paragraph/fact" key.
+func (a *app) textDoc(w http.ResponseWriter, r *http.Request) {
+	info, sel, ok := a.selection(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Charts []struct {
+			Key string
+			PNG []byte // base64 in the JSON
+		}
+		Grafy string // "prolozene" (under their sentences, the default), "konec" (all at the end), "zadne"
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<20)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	pngs := map[string][]byte{}
+	for _, c := range req.Charts {
+		pngs[c.Key] = c.PNG
+	}
+	d, err := a.demografie(r.Context(), info, sel)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	raw := d.hasModel && rawView(r)
+	art := d.article(raw)
+
+	doc := export.Doc{Title: info.Name + ": demografie", Lines: []string{strings.Join(views.FactLines(info), " · ")}}
+	if d.hasModel {
+		doc.Lines = append(doc.Lines, "Zobrazené: "+map[bool]string{false: "modelové hodnoty", true: "surové hodnoty"}[raw])
+	}
+	var cmp []string
+	for _, c := range art.Comparators {
+		if c.Short != c.Label && c.Short != "„"+c.Label+"“" {
+			cmp = append(cmp, c.Short+" = "+c.Label)
+		} else {
+			cmp = append(cmp, c.Short)
+		}
+	}
+	doc.Lines = append(doc.Lines, "Srovnání v textu: "+strings.Join(cmp, " · "))
+	join := func(fs []narrative.Fact) string {
+		var t []string
+		for _, f := range fs {
+			t = append(t, f.Text)
+		}
+		return strings.Join(t, " ")
+	}
+	// charts: under their sentences, or all in a last section with the caveats about them
+	// (the text then goes without those caveats), or none (the caveats stay in the text)
+	atEnd := export.Section{Heading: "Grafy"}
+	for _, p := range art.Paragraphs {
+		s := export.Section{Heading: p.Title}
+		for _, b := range p.Blocks {
+			eb := export.Block{Text: b.Text(), Notes: join(b.Notes)}
+			if req.Grafy != "zadne" {
+				for _, f := range b.Charts {
+					if png := pngs[p.ID+"/"+f.ID]; len(png) > 0 {
+						eb.Images = append(eb.Images, png)
+					}
+				}
+			}
+			if req.Grafy == "konec" && len(eb.Images) > 0 {
+				atEnd.Blocks = append(atEnd.Blocks, export.Block{Images: eb.Images, Notes: eb.Notes})
+				eb.Images, eb.Notes = nil, ""
+			}
+			s.Blocks = append(s.Blocks, eb)
+		}
+		doc.Sections = append(doc.Sections, s)
+	}
+	if len(atEnd.Blocks) > 0 {
+		doc.Sections = append(doc.Sections, atEnd)
+	}
+	doc.Notes = join(art.Loose)
+	for _, g := range art.Glossary {
+		doc.Glossary = append(doc.Glossary, export.Term{Term: g.Term, Text: g.Text})
+	}
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	page := scheme + "://" + r.Host + strings.TrimSuffix(strings.TrimSuffix(r.URL.Path, ".docx"), ".pdf")
+	if raw {
+		page += "?pohled=surove"
+	}
+	now := time.Now()
+	doc.Footer = fmt.Sprintf("Zdroj: ČSÚ; text a odhady: Obce v kostce. Staženo %d. %d. %d z %s", now.Day(), now.Month(), now.Year(), page)
+
+	var buf bytes.Buffer
+	ext := path.Ext(r.URL.Path)
+	if ext == ".pdf" {
+		err = doc.PDF(&buf)
+		w.Header().Set("Content-Type", "application/pdf")
+	} else {
+		err = doc.Docx(&buf)
+		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="obcevkostce_%d_demografie%s"`, info.ID, ext))
+	w.Write(buf.Bytes())
 }
