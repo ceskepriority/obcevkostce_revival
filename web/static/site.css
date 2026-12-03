@@ -24,7 +24,6 @@ li { margin: 2px 0; }
 .go { display: inline-block; font-weight: bold; border: 2px solid #000; background: #ff0; color: #000; padding: 4px 12px; text-decoration: none; }
 hr { border: 0; border-top: 1px solid #000; margin: 24px 0; }
 figure { margin: 0; }
-figure.compare { border-left: 4px solid #000; padding-left: 12px; }
 .chart-card { margin: 32px 0 40px; }
 details.members { display: inline; }
 details.members summary { display: inline; cursor: pointer; color: #00e; list-style: none; }
@@ -34,3 +33,59 @@ details.members[open] summary { background: var(--hover); }
                font-size: 13px; max-width: 520px; }
 .selection { margin: 1em 0; }
 .selection ol { margin: 4px 0; }
+
+/* generated article: the readable opening of the dashboard */
+[x-cloak] { display: none !important; }
+.text { margin: 8px 0; max-width: 46rem; } /* text and the charts it opens share one column */
+.text > p, p.text-side { color: #222; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "DejaVu Sans", sans-serif; margin: 6px 0 14px; }
+.text h2 { margin: 26px 0 4px; }
+.text .caveats { color: var(--text-muted); font-style: italic; font-size: 15px; }
+button.eye { border: 0; background: none; padding: 0 2px; color: #00e; font: inherit; }
+button.eye svg { vertical-align: -1px; }
+.eye-label { font: 12px ui-monospace, "DejaVu Sans Mono", Menlo, monospace; text-decoration: underline dotted; margin-left: 3px; }
+button.eye.on { background: #fff6c4; }
+button.eye:hover:not(.on) { background: #fffbe0; }
+.fact-chart { border-top: 1px dashed #000; border-bottom: 1px dashed #000; margin: 8px 0 16px; }
+.fact-chart .chart-card { margin: 12px 0; }
+/* one column, like an article with figures: each block's sentences, then its chart
+   with the caveats about it underneath; the section title stays in view */
+.text-row { border-bottom: 1px solid #ccc; padding-bottom: 24px; }
+.text-row > h2 { position: sticky; top: 0; z-index: 3; background: var(--bg); margin: 0; padding: 26px 0 4px; }
+p.text-side { margin: 26px 0 6px; }
+.text-block + .text-block { padding-top: 28px; } /* room after the previous block's chart */
+.text-row > h2 + .text-block p.text-side { margin-top: 12px; }
+.text-charts .fact-chart { border: 0; margin: 0; }
+.text-charts .fact-chart .chart-card { margin: 4px 0 12px; }
+.fact-note { font-size: 13px; color: var(--text-muted); font-style: italic; border-left: 3px solid #ff0; padding-left: 8px; margin: 4px 0 18px; }
+.glossary summary { cursor: pointer; color: #00e; }
+.glossary dt { font-weight: bold; margin-top: 6px; }
+.glossary dd { margin: 0 0 0 16px; }
+/* page head: title with the downloads on its right, then one box of settings in labelled rows */
+body:has(article.text) { max-width: 46rem; } /* the article's column, centred, header included */
+.facts span { white-space: nowrap; }
+.page-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: 16px 0 2px; }
+.page-head h1 { margin: 0; }
+.page-head .downloads { margin: 0; }
+.settings { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; align-items: baseline;
+            border: 1px solid #000; padding: 10px 12px; margin: 12px 0 16px; font-size: 13px; }
+.set-label { color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; font-size: 11px; }
+.set-value { position: relative; }
+.cmp-list { margin: 0 0 6px; padding-left: 2.2em; }
+.set-legend { color: var(--text-muted); }
+.raw-warning { margin: 6px 0 0; padding: 4px 8px; background: #fff6c4; border-left: 3px solid #ff0; }
+.set-legend b { color: #000; font-weight: normal; }
+@media (max-width: 600px) { .settings { grid-template-columns: minmax(0, 1fr); gap: 2px; } .set-value { margin-bottom: 8px; } }
+.view-switch { position: relative; }
+.view-switch label { margin-right: 10px; cursor: pointer; white-space: nowrap; }
+.view-switch details.help { display: inline-block; }
+.help .help-text { position: absolute; z-index: 5; left: 0; top: 100%; margin-top: 4px; max-width: 36rem; background: #fff;
+                   border: 1px solid #000; padding: 6px 8px; font-size: 13px; box-shadow: 3px 3px 0 #000; }
+.downloads { position: relative; }
+.download-menu { position: absolute; right: 0; top: 100%; z-index: 6; margin-top: 4px; background: #fff; border: 1px solid #000;
+                 box-shadow: 3px 3px 0 #000; padding: 8px 12px 10px; font-size: 13px; white-space: nowrap; }
+.download-menu fieldset { border: 0; padding: 0; margin: 0 0 8px; }
+.download-menu legend { padding: 0; margin-bottom: 2px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; font-size: 11px; }
+.download-menu label { display: block; cursor: pointer; }
+.download-menu .warn { margin: 6px 0 0; white-space: normal; }
+a.button { display: inline-block; border: 1px solid #000; background: #ddd; color: #000; padding: 0 6px; text-decoration: none; }
+a.button:hover { background: var(--hover); }

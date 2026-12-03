@@ -3,13 +3,13 @@ package views
 import (
 	"fmt"
 
-	"obcevkostce/web/dash"
+	"obcevkostce/web/narrative"
 	"obcevkostce/web/obce"
 )
 
 templ Selection(info *obce.Info, sel []obce.Resolved) {
 	<div class="selection">
-		Srovnání [<a href={ templ.SafeURL(fmt.Sprintf("/obec/%d/vyber?c=%s", info.ID, token(sel))) }>změnit</a>]:
+		Srovnání: <a class="button" href={ templ.SafeURL(fmt.Sprintf("/obec/%d/vyber?c=%s", info.ID, token(sel))) }>změnit srovnání</a>
 		<ol>
 			for _, s := range sel {
 				<li>
@@ -44,26 +44,185 @@ templ Menu(info *obce.Info, sel []obce.Resolved) {
 	}
 }
 
-templ Dashboard(info *obce.Info, sel []obce.Resolved, pairs []dash.Pair) {
+templ Dashboard(info *obce.Info, sel []obce.Resolved, art narrative.Article, hasModel, raw bool) {
 	@Layout(info.Name+" · Demografie", true) {
 		<p><a href={ obecURL(info.ID, sel, "") }>← { info.Name }</a></p>
-		<h1>{ info.Name }: demografie</h1>
+		<div class="page-head">
+			<h1>{ info.Name }: demografie</h1>
+			@downloads()
+		</div>
 		@Facts(info)
-		@Selection(info, sel)
-		<p class="muted">
-			Obsah:
-			for _, p := range pairs {
-				if p.Section != nil {
-					[<a href={ templ.SafeURL("#" + p.Section.ID) }>{ p.Section.Title }</a>]
-				}
-			}
-		</p>
-		for _, p := range pairs {
-			if p.Section != nil {
-				<h2 id={ p.Section.ID }>{ p.Section.Title }</h2>
-			}
-			<figure data-chart={ p.Chart }></figure>
-			<figure data-chart={ p.Compare } class="compare"></figure>
-		}
+		@settings(info, sel, art, hasModel, raw)
+		@Summary(art)
 	}
+}
+
+// settings: what the page compares with and which values it shows, as one box of labelled rows.
+templ settings(info *obce.Info, sel []obce.Resolved, art narrative.Article, hasModel, raw bool) {
+	<div class="settings">
+		<div class="set-label">Srovnání</div>
+		<div class="set-value">
+			<ol class="cmp-list">
+				for _, s := range sel {
+					<li>
+						{ s.Label } <span class="muted">({ members(s) })</span>
+						if s.Kind != 'o' {
+							@MembersToggle(s.Token())
+						}
+					</li>
+				}
+			</ol>
+			<a class="button" href={ templ.SafeURL(fmt.Sprintf("/obec/%d/vyber?c=%s", info.ID, token(sel))) }>změnit srovnání</a>
+		</div>
+		if len(art.Comparators) > 0 {
+			<div class="set-label">V textu</div>
+			<div class="set-value set-legend">
+				for i, c := range art.Comparators {
+					if i > 0 {
+						{ " · " }
+					}
+					<b>{ c.Short }</b>
+					if c.Short != c.Label && c.Short != "„"+c.Label+"“" {
+						{ " = " + c.Label }
+					}
+				}
+			</div>
+		}
+		if hasModel {
+			<div class="set-label">Zobrazené</div>
+			<div class="set-value">
+				@ViewSwitch(raw)
+				if raw && info.Population < 2000 {
+					<p class="raw-warning">
+						U obce této velikosti surové hodnoty silně kolísají: pár narození či stěhování posune porodnost nebo
+						migraci o desítky procent, takže čísla mohou vypadat dramaticky, i když nic neznamenají. Hodnocení
+						v textu (vyšší, nižší, srovnatelná) proto i tady vychází z modelových hodnot.
+					</p>
+				}
+			</div>
+		}
+	</div>
+}
+
+// downloads: one button opening a small menu: the format, and where the charts go.
+templ downloads() {
+	<div class="downloads" x-data="{ open: false, format: 'docx', grafy: 'prolozene', busy: false, failed: false }" @keydown.escape="open = false">
+		<button type="button" :aria-expanded="open" @click="open = !open">Stáhnout ▾</button>
+		<div class="download-menu" x-show="open" x-cloak @click.outside="open = false">
+			<fieldset>
+				<legend>Formát</legend>
+				<label><input type="radio" value="docx" x-model="format"/> Word</label>
+				<label><input type="radio" value="pdf" x-model="format"/> PDF</label>
+			</fieldset>
+			<fieldset>
+				<legend>Grafy</legend>
+				<label><input type="radio" value="prolozene" x-model="grafy"/> u textu, ke kterému patří</label>
+				<label><input type="radio" value="konec" x-model="grafy"/> všechny na konci</label>
+				<label><input type="radio" value="zadne" x-model="grafy"/> bez grafů</label>
+			</fieldset>
+			<button
+				type="button"
+				class="big"
+				:disabled="busy"
+				@click="busy = true; failed = false; exportDoc(format, grafy).then(() => open = false).catch(() => failed = true).finally(() => busy = false)"
+				x-text="busy ? 'připravuji…' : 'Stáhnout'"
+			>Stáhnout</button>
+			<p class="warn" x-show="failed" x-cloak>Dokument se nepodařilo vytvořit.</p>
+		</div>
+	</div>
+}
+
+// ViewSwitch: the model's estimates (default) or the actual values, for the rates of the obec.
+templ ViewSwitch(raw bool) {
+	<form class="view-switch" method="get">
+		<label><input type="radio" name="pohled" value="model" checked?={ !raw } onchange="this.form.submit()"/> Modelové hodnoty</label>
+		<details class="members help">
+			<summary title="co to znamená">(?)</summary>
+			<span class="help-text">
+				Zvláště u malých obcí hodnoty silně kolísají – rozdíl jednotek stěhování či narození může tvořit relativní skoky
+				desítek procent. Modelové hodnoty mají základ v průměru srovnatelných obcí, který skutečné hodnoty posouvají.
+				Čím je obec větší, tím jsou její skutečné hodnoty spolehlivější a tím víc se jim model sám přibližuje – u velkých
+				měst se modelové a skutečné hodnoty téměř neliší
+				(viz <a href="#jak-to-merime" onclick="document.getElementById('jak-to-merime').open = true">Jak to měříme</a>).
+			</span>
+		</details>
+		<label><input type="radio" name="pohled" value="surove" checked?={ raw } onchange="this.form.submit()"/> Surové hodnoty</label>
+		<noscript><button>zobrazit</button></noscript>
+	</form>
+}
+
+// Summary: the generated article, the opening text of the dashboard. Each paragraph is split
+// into blocks (see narrative.Block): the block's sentences, then the chart they introduce with
+// the caveats about it underneath. The section title stays in view while its blocks scroll.
+// (The eye buttons are off for now; see eye.)
+templ Summary(art narrative.Article) {
+	if len(art.Paragraphs) > 0 {
+		<article class="text">
+			if len(art.Glossary) > 0 {
+				<details class="glossary" id="jak-to-merime">
+					<summary>Jak to měříme</summary>
+					<dl>
+						for _, g := range art.Glossary {
+							<dt>{ g.Term }</dt>
+							<dd>{ g.Text }</dd>
+						}
+					</dl>
+				</details>
+			}
+			for _, p := range art.Paragraphs {
+				<section class="text-row">
+					<h2 id={ "text-" + p.ID }>{ p.Title }</h2>
+					for _, b := range p.Blocks {
+						<div class="text-block">
+							<p class="text-side">
+								for _, f := range b.Facts {
+									<span id={ "fakt-" + f.ID }>{ f.Text }</span>
+									{ " " }
+								}
+							</p>
+							<div class="text-charts">
+								for _, f := range b.Charts {
+									<figure
+										class="fact-chart"
+										data-lazy-chart={ f.ChartID() }
+										data-key={ p.ID + "/" + f.ID }
+										data-tab={ fmt.Sprint(f.TabIndex) }
+										data-facet={ fmt.Sprint(f.ChartFacet) }
+										data-title={ f.Headline }
+									></figure>
+								}
+								for _, n := range b.Notes {
+									<p class="fact-note">{ n.Text }</p>
+								}
+							</div>
+						</div>
+					}
+				</section>
+			}
+			if len(art.Loose) > 0 {
+				<p class="caveats">
+					for _, f := range art.Loose {
+						{ f.Text }{ " " }
+					}
+				</p>
+			}
+		</article>
+	}
+}
+
+templ eye(chart, title string) {
+	<button
+		type="button"
+		class="eye"
+		title="zobrazit graf"
+		aria-label={ "zobrazit graf: " + title }
+		x-bind:aria-expanded={ fmt.Sprintf("open === '%s'", chart) }
+		x-bind:class={ fmt.Sprintf("{ on: open === '%s' }", chart) }
+		@click={ fmt.Sprintf("open = '%[1]s'; $nextTick(() => open && showChart($root.querySelector('[data-key=\"%[1]s\"]')))", chart) }
+	>
+		<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6c2-3.3 4.7-5 8-5s6 1.7 8 5c-2 3.3-4.7 5-8 5s-6-1.7-8-5z" fill="none" stroke="currentColor" stroke-width="1.5"></path><circle cx="9" cy="6" r="2.3" fill="currentColor"></circle></svg>
+		if title != "" {
+			<span class="eye-label">{ title }</span>
+		}
+	</button>
 }

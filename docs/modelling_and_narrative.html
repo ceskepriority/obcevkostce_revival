@@ -1,0 +1,131 @@
+<title>Odhady a shrnutí</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+/* Layout: one reading column in the app's own idiom: mono caps headings, double rules, yellow for what matters */
+:root {
+  --bg: #fbfbf8; --fg: #16181a; --muted: #5d6268; --rule: #c9ccc4; --panel: #f1f2ec;
+  --hl: #ffe600; --hl-fg: #16181a; --bar: #2f6db3; --bar-muted: #b9bdb5; --neg: #b3261e; --link: #0b4fd6;
+  --mono: "IBM Plex Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+  --sans: "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121416; --fg: #e8e9e4; --muted: #a0a5aa; --rule: #3a3e42; --panel: #1c1f22;
+  --bar: #6fa3e0; --bar-muted: #4a4f55; --neg: #ff8a80; --link: #8fb4ff; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121416; --fg: #e8e9e4; --muted: #a0a5aa; --rule: #3a3e42; --panel: #1c1f22;
+  --bar: #6fa3e0; --bar-muted: #4a4f55; --neg: #ff8a80; --link: #8fb4ff; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--sans); }
+.wrap { max-width: 860px; margin: 0 auto; padding-block: 28px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.mast { font: 700 14px var(--mono); letter-spacing: .18em; text-transform: uppercase; padding-bottom: 8px;
+  border-bottom: 4px double var(--fg); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+header.mast span { color: var(--muted); letter-spacing: .05em; font-weight: 500; text-transform: none; }
+h1 { font: 700 clamp(24px, 4.6vw, 34px)/1.2 var(--mono); margin: 30px 0 12px; text-wrap: balance; }
+h2 { font: 700 15px var(--mono); letter-spacing: .12em; text-transform: uppercase; margin: 52px 0 14px; padding-bottom: 6px; border-bottom: 1px dashed var(--fg); }
+h3 { font: 700 15px var(--mono); margin: 26px 0 6px; }
+p, li { max-width: 68ch; }
+a { color: var(--link); }
+mark { background: var(--hl); color: var(--hl-fg); padding: 0 3px; }
+code { font: 14px var(--mono); background: var(--panel); padding: 1px 4px; border-radius: 3px; }
+pre { font: 14px/1.5 var(--mono); background: var(--panel); padding: 12px 14px; overflow-x: auto; }
+.lede { font-size: 19px; }
+.muted { color: var(--muted); }
+.decisions { display: grid; gap: 0; margin: 8px 0; }
+.decision { display: grid; grid-template-columns: 200px 1fr; gap: 4px 20px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.decision > * { min-width: 0; }
+.decision b { font-family: var(--mono); font-size: 14px; }
+@media (max-width: 620px) { .decision { grid-template-columns: 1fr; } }
+.bars { display: grid; gap: 6px; margin: 16px 0 8px; font-size: 14px; }
+.bar-row { display: grid; grid-template-columns: minmax(150px, 230px) 1fr; gap: 12px; align-items: center; }
+.bar-row > * { min-width: 0; }
+.bar-label { font-family: var(--mono); font-size: 13px; }
+.bar-track { position: relative; height: 22px; }
+.bar-zero { position: absolute; top: -3px; bottom: -3px; left: 56%; border-left: 1px solid var(--fg); }
+.bar { position: absolute; top: 3px; height: 16px; border-radius: 0 4px 4px 0; background: var(--bar-muted); }
+.bar.chosen { background: var(--bar); }
+.bar.neg { background: var(--neg); border-radius: 4px 0 0 4px; }
+.bar-val { position: absolute; top: 0; font: 13px/22px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 620px) { .bar-row { grid-template-columns: 1fr; gap: 0; } }
+.bar-row:hover .bar-label { background: var(--hl); color: var(--hl-fg); }
+.caption { font-size: 14px; color: var(--muted); }
+figure { margin: 20px 0; }
+figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--rule); }
+figure figcaption { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.callout { border-left: 6px solid var(--hl); padding: 6px 14px; background: var(--panel); margin: 16px 0; }
+ul.tight li { margin: 4px 0; }
+footer { margin-top: 64px; padding-top: 10px; border-top: 4px double var(--fg); font: 13px var(--mono); color: var(--muted); }
+</style>
+
+<div class="wrap">
+<header class="mast">Obce v kostce <span>větev dev · demografie · 1. 12. 2026</span></header>
+
+<h1>Modelled rates and a generated summary</h1>
+<p class="lede">Small obce now get a <mark>trend estimate that doesn't swing with a few families</mark>, and every dashboard opens with the <code>spec.md</code> article filled in from the same numbers as the charts, each sentence with an eye button that shows its chart.</p>
+<p class="muted">Scope: the existing Demografie dashboard only. Agent-facing detail: <code>docs/modelling_and_narrative.md</code>.</p>
+
+<h2>1 · The model</h2>
+<p>For each obec and 3-year window, the obec's own events are combined with the rate of comparable obce. The fewer person-years the obec has, the more weight the comparable obce get.</p>
+<pre>estimate = (events + k · prior rate) / (person-years + k)</pre>
+<p><code>k</code> isn't set by hand. It comes from two numbers fitted from all obce for each series and window: how much obce really differ (cv²), and how lumpy the events are (φ). Moves have φ ≈ 5–6, because families move together. Births and deaths have φ ≈ 1.2–1.6. For a 600-person village about 15 % of the birth estimate is its own data; for a 10 000-person town, about 75 %.</p>
+
+<h3>Which comparable obce? Chosen by backtest</h3>
+<p>Each candidate estimates every obec's rate from one 3-year window and is scored on how well it predicts the next one. Skill is measured against a national prior, averaged over births, deaths and moves (total and by age), for windows ending 2004–2022.</p>
+
+<div class="bars" role="img" aria-label="Prediction skill by prior; size band times SO ORP with dispersion scores best at 8.9 percent; raw rates score minus 15.2 percent">
+  <div class="bar-row" title="size band × SO ORP, with φ: 8.9 %"><span class="bar-label"><b>size × SO ORP, φ</b></span><div class="bar-track"><div class="bar-zero"></div><div class="bar chosen" style="left:56.0%;width:25.8%"></div><span class="bar-val" style="left:82.8%">8.9 %</span></div></div>
+  <div class="bar-row" title="size band × okres, with φ: 8.7 %"><span class="bar-label">size × okres, φ</span><div class="bar-track"><div class="bar-zero"></div><div class="bar" style="left:56.0%;width:25.2%"></div><span class="bar-val" style="left:82.2%">8.7 %</span></div></div>
+  <div class="bar-row" title="size band × kraj, with φ: 8.3 %"><span class="bar-label">size × kraj, φ</span><div class="bar-track"><div class="bar-zero"></div><div class="bar" style="left:56.0%;width:24.1%"></div><span class="bar-val" style="left:81.1%">8.3 %</span></div></div>
+  <div class="bar-row" title="size band only, with φ: 7.0 %"><span class="bar-label">size band, φ</span><div class="bar-track"><div class="bar-zero"></div><div class="bar" style="left:56.0%;width:20.3%"></div><span class="bar-val" style="left:77.3%">7.0 %</span></div></div>
+  <div class="bar-row" title="SO ORP only, with φ: 6.7 %"><span class="bar-label">SO ORP, φ</span><div class="bar-track"><div class="bar-zero"></div><div class="bar" style="left:56.0%;width:19.4%"></div><span class="bar-val" style="left:76.4%">6.7 %</span></div></div>
+  <div class="bar-row" title="best without φ (size × okres): 4.7 %"><span class="bar-label">best without φ</span><div class="bar-track"><div class="bar-zero"></div><div class="bar" style="left:56.0%;width:13.6%"></div><span class="bar-val" style="left:70.6%">4.7 %</span></div></div>
+  <div class="bar-row" title="national prior: 0 % (reference)"><span class="bar-label">national</span><div class="bar-track"><div class="bar-zero"></div><span class="bar-val" style="left:57%">0</span></div></div>
+  <div class="bar-row" title="raw rate, no model: −15.2 %"><span class="bar-label">raw rate, no model</span><div class="bar-track"><div class="bar-zero"></div><div class="bar neg" style="left:11.9%;width:44.1%"></div><span class="bar-val" style="left:57%">−15.2 %</span></div></div>
+</div>
+<p class="caption">Prediction skill vs a national prior (higher is better). For obce under 500 inhabitants the chosen prior scores 12.2 %, and for 500–2 000, 13.4 %.</p>
+
+<div class="decisions">
+  <div class="decision"><b>Size band × SO ORP</b><span>Size and region each carry information. The prior is the size band's rate, scaled by how the obec's SO ORP differs from what its obce's sizes imply. The obec itself is always left out; Nové Město na Moravě is a third of its own ORP. Okres scores about the same, but people know the ORP.</span></div>
+  <div class="decision"><b>One formula</b><span>The same prior and φ fitting for every series. Deaths lose about 1 % against a variant without φ, because death rates mostly reflect age structure. That's accepted for now; an age-standardised prior is the next step if deaths matter.</span></div>
+  <div class="decision"><b>3-year window</b><span>The same as the dashboard's moving averages, so "skutečné hodnoty" and "odhad" compare like with like.</span></div>
+  <div class="decision"><b>Computed at refresh</b><span>Not per request: the estimate must not change with what the user chose to compare against. <code>python -m ingest model run</code> takes about 40 s and also runs after every <code>czso load</code>.</span></div>
+  <div class="decision"><b>Own tables</b><span>Estimates never go into <code>observation</code>. A <code>model_run</code> records parameters, git SHA and input release; φ and cv² are kept per series and window, so any estimate can be explained.</span></div>
+</div>
+
+<div class="callout"><b>To switch it on locally:</b> apply <code>migrations/00011_modelled_rates.sql</code> with goose as the owner, then run <code>uv run python -m ingest model run</code>. Until then the app works as before: no estimate view, and the text skips comparisons.</div>
+
+<h2>2 · The article</h2>
+<p>The text is now the article from <code>spec.md</code>, filled in for each obec. It has four fixed paragraphs: population, what drives it, age, and the dependency index. Every bracketed fact in the template is a small function that returns its sentence and the numbers behind it.</p>
+
+<figure><img src="img/article.png" alt="Generated article for Radešínská Svratka in four paragraphs, with eye buttons after each sentence and a line naming the comparison groups"><figcaption>Radešínská Svratka with the default comparison: its ORP, podobně velké obce and ČR.</figcaption></figure>
+
+<div class="decisions">
+  <div class="decision"><b>Every comparison, combined</b><span>Each comparison sentence names every group in the selection, differences first and the strongest first: "vyšší než v ČR i v podobně velkých obcích a srovnatelná se SO ORP". If the user removes every group, ČR is added, so there is always at least one comparison. Individual obce in the selection stay out of the text.</span></div>
+  <div class="decision"><b>A test decides each verdict</b><span>Birth, death and migration rates use the modelled estimate: "vyšší" needs P &gt; 90 %, "výrazně" P &gt; 97,5 %. Age shares, average age and the dependency index are exact counts, but a 600-person village's shares wobble. They count as different only above two standard errors and a minimum gap (1 p.b., 1 year, 2 points).</span></div>
+  <div class="decision"><b>Named by role</b><span>The text says "v SO ORP", "v kraji", "v podobně velkých obcích", "v ČR", so group names never need declining. A line above the text maps each role to its full name.</span></div>
+  <div class="decision"><b>Where it departs from the spec</b><span>"Úhrnná porodnost" means total fertility, which we don't have, so the text says "porodnost (živě narození na 1 000 obyvatel)". The rank uses the first region in the selection.</span></div>
+</div>
+
+<figure><img src="img/fact_chart.png" alt="Bar chart opened from a sentence: the village's estimated birth rate next to the ORP, similar-size obce and ČR"><figcaption>The eye after the birth-rate sentence: the obec's estimate next to every comparison group.</figcaption></figure>
+
+<h3>The review table</h3>
+<p>"Zobrazit všechna fakta" lists each fact with its numbers and every comparison with the test that decided it, e.g. "&gt; ČR (9,4 vs 7,8 ‰, P(vyšší) = 97 %)". It's for checking the wording against the data, not for readers.</p>
+
+<h3>New flow</h3>
+<ul class="tight">
+  <li>Choosing an obec goes straight to its dashboard. The default comparison is the <b>ORP</b> under 5 000 inhabitants or the <b>kraj</b> from 5 000, plus <b>podobně velké obce</b> and <b>ČR</b>.</li>
+  <li><b>Změnit srovnání</b> opens the existing picker, which returns to the dashboard.</li>
+</ul>
+
+<div class="callout"><b>Known artefact:</b> size bands are defined by today's population, so a band's trend since 2000 is inflated. Obce that grew into the band count as its growth, e.g. "podobně velké obce +17 %". Defining bands per year fixes it.</div>
+
+<h2>Gaps</h2>
+<ul class="tight">
+  <li>Charta has no uncertainty band, so intervals live in the table view and CSV only.</li>
+  <li>The Excel export doesn't carry estimates yet.</li>
+  <li>The text has been checked on a handful of obce, not with a starosta. Golden-file tests on a fixed panel of obce come once the wording settles.</li>
+  <li>New themes plug in as a new fact file. Slots, scoring, composition and rendering are shared.</li>
+</ul>
+
+<footer>Obce v kostce · branch dev · tested on a scratch copy of the database</footer>
+</div>

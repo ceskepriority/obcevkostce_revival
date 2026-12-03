@@ -1,0 +1,236 @@
+<title>Obce v kostce — product review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+/* Layout: one reading column echoing the app itself — mono caps headings, double rule, yellow highlighter for the things that matter */
+:root {
+  --bg: #fbfbf8; --fg: #16181a; --muted: #5d6268; --rule: #c9ccc4;
+  --hl: #ffe600; --hl-fg: #16181a; --panel: #f1f2ec;
+  --bad: #b3261e; --warn: #9a6200; --ok: #1f7a3a; --link: #0b4fd6;
+  --mono: "IBM Plex Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+  --sans: "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121416; --fg: #e8e9e4; --muted: #a0a5aa; --rule: #3a3e42; --hl: #ffe600; --hl-fg: #16181a; --panel: #1c1f22;
+  --bad: #ff8a80; --warn: #ffc163; --ok: #7bd897; --link: #8fb4ff; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121416; --fg: #e8e9e4; --muted: #a0a5aa; --rule: #3a3e42; --hl: #ffe600; --hl-fg: #16181a; --panel: #1c1f22;
+  --bad: #ff8a80; --warn: #ffc163; --ok: #7bd897; --link: #8fb4ff; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--sans); }
+.wrap { max-width: 860px; margin: 0 auto; padding-block: 28px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.mast { font: 700 14px var(--mono); letter-spacing: .18em; text-transform: uppercase; padding-bottom: 8px; border-bottom: 4px double var(--fg); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+header.mast span { color: var(--muted); letter-spacing: .05em; font-weight: 500; text-transform: none; }
+h1 { font: 700 clamp(26px, 5vw, 36px)/1.2 var(--mono); margin: 32px 0 12px; text-wrap: balance; }
+h2 { font: 700 15px var(--mono); letter-spacing: .12em; text-transform: uppercase; margin: 56px 0 14px; padding-bottom: 6px; border-bottom: 1px dashed var(--fg); }
+h3 { font: 700 16px var(--mono); margin: 28px 0 8px; }
+p, li { max-width: 68ch; }
+a { color: var(--link); }
+mark { background: var(--hl); color: var(--hl-fg); padding: 0 3px; }
+.lede { font-size: 19px; }
+.muted { color: var(--muted); }
+code { font: 14px var(--mono); background: var(--panel); padding: 1px 4px; border-radius: 3px; }
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 20px; }
+.verdict > div { border: 2px solid var(--fg); padding: 14px 16px; min-width: 0; }
+.verdict h3 { margin-top: 0; }
+.verdict ul { margin: 0; padding-left: 18px; }
+.tag { display: inline-block; font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 1px 6px; border: 1.5px solid currentColor; border-radius: 2px; white-space: nowrap; }
+.tag.b { color: var(--bad); } .tag.m { color: var(--warn); } .tag.ok { color: var(--ok); } .tag.n { color: var(--muted); }
+.scroll { overflow-x: auto; margin: 12px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+th { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid var(--fg); }
+td.k { white-space: nowrap; }
+.personas { display: grid; gap: 14px; }
+.persona { display: grid; grid-template-columns: 170px 1fr; gap: 6px 18px; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.persona > * { min-width: 0; }
+.persona .who { font: 700 14px var(--mono); }
+.persona .who small { display: block; font: 400 13px var(--sans); color: var(--muted); }
+.tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.tasks li { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: baseline; }
+.tasks li > .tag { justify-self: start; }
+@media (max-width: 600px) { .persona { grid-template-columns: 1fr; } .tasks li { grid-template-columns: 1fr; gap: 0; } }
+.mock { border: 2px solid var(--fg); background: var(--panel); padding: 16px 18px; margin: 18px 0; }
+.mock .mh { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font: 700 13px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 8px; }
+.mock .btn { font: 700 12px var(--mono); background: var(--hl); color: var(--hl-fg); border: 2px solid var(--fg); padding: 3px 8px; letter-spacing: .04em; }
+.mock p { margin: 6px 0; }
+.mock .s { border-bottom: 1px dotted var(--muted); }
+.mock .cav { font-size: 14px; color: var(--muted); font-style: italic; }
+.mock .note { font: 12px var(--mono); color: var(--muted); margin-top: 10px; }
+.steps { counter-reset: s; list-style: none; padding: 0; display: grid; gap: 12px; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; gap: 10px; }
+.steps li::before { content: counter(s); font: 700 15px var(--mono); background: var(--fg); color: var(--bg); width: 28px; height: 28px; display: grid; place-items: center; }
+.steps li > div { min-width: 0; }
+.steps b { font-family: var(--mono); }
+.callout { border-left: 6px solid var(--hl); padding: 6px 14px; background: var(--panel); margin: 16px 0; }
+.feas { font: 700 12px var(--mono); }
+.tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0 24px; }
+.tools div { padding: 10px 0; border-bottom: 1px solid var(--rule); min-width: 0; }
+.tools b { font-family: var(--mono); font-size: 14px; }
+.tools span { display: block; font-size: 14px; color: var(--muted); }
+footer { margin-top: 64px; padding-top: 10px; border-top: 4px double var(--fg); font: 13px var(--mono); color: var(--muted); }
+</style>
+
+<div class="wrap">
+<header class="mast">Obce v kostce <span>product review · 1. 12. 2026</span></header>
+
+<h1>Does the app work for people at the obecní úřad?</h1>
+<p class="lede">Not yet. The data is right and the tool is fast, but it shows a wall of charts to people who need a few sentences they can trust and reuse. <mark>The single most important missing feature is a generated, per-obec plain-language summary.</mark></p>
+<p class="muted">Five testers: three personas (a part-time starostka of a 616-person village, a strategy officer in an ORP town, and an opposition councillor plus a regional journalist), one technical QA pass, and one research pass on comparable tools in Czechia and abroad. The static NMNM demo has been removed, as you asked. Agent backlog with file references: <code>docs/product_review_2026-12.md</code>.</p>
+
+<div class="verdict">
+  <div>
+    <h3>Working</h3>
+    <ul>
+      <li>Search → comparison → dashboard in 3 clicks; diacritics-insensitive search</li>
+      <li>Numbers match ČSÚ exactly: obec, ORP, kraj, ČR and custom sets</li>
+      <li>Shareable permalink URLs; stable custom-set ids</li>
+      <li>Every chart has Graf/Tabulka, CSV and PNG; source link on each</li>
+      <li>Usable on a phone; no 500s on any bad input; tests pass</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Not working yet</h3>
+    <ul>
+      <li>No text: users must interpret index charts, ‰ and moving averages alone</li>
+      <li>Small obce show wild ‰ swings with no warning</li>
+      <li>Wrong "Aktualizováno" date on every chart (it is today's date)</li>
+      <li>No rankings: "which obce shrank most?" can't be answered</li>
+      <li>Finance, unemployment, housing and business data are already in the DB but not shown</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Could they do their job?</h2>
+<div class="personas">
+  <div class="persona">
+    <div class="who">Jana, starostka<small>Radešínská Svratka, 616 inh. Non-technical.</small></div>
+    <ul class="tasks">
+      <li><span class="tag m">partly</span><span>Write a zpravodaj paragraph with a chart. The PNG works, but she must write every sentence herself and misreads "rok 2000 = 100" as people.</span></li>
+      <li><span class="tag m">partly</span><span>Back a grant with numbers. Births appear only in the Excel; no 0–5 or 80+ bands; no index stáří. The Excel is 30 tables stacked on one sheet.</span></li>
+      <li><span class="tag m">clumsy</span><span>Compare with neighbours. She has to know their names and add each one by hand. The neighbour Radešín (126 inh.) swings ±100 ‰ and flattens every other line.</span></li>
+    </ul>
+  </div>
+  <div class="persona">
+    <div class="who">Petr, strategy officer<small>Žďár nad Sázavou. Excel-fluent.</small></div>
+    <ul class="tasks">
+      <li><span class="tag ok">yes</span><span>Custom peer group and Excel export; numbers verified against the live ČSÚ API.</span></li>
+      <li><span class="tag m">partly</span><span>Cite properly. The release date is in the data, but charts show today as "Aktualizováno". Definitions (all 53 in the DB) never reach the UI or the Excel.</span></li>
+      <li><span class="tag m">partly</span><span>Charts into Word/PPT. The PNG carries no site, dataset or year.</span></li>
+      <li><span class="tag b">no</span><span>API or bulk download: <code>/api</code> → 404.</span></li>
+    </ul>
+  </div>
+  <div class="persona">
+    <div class="who">Tomáš, zastupitel<small>Bystřice pod Hostýnem. Semi-technical.</small></div>
+    <ul class="tasks">
+      <li><span class="tag m">partly</span><span>Check "we're growing". The charts answer it (it's false: 8 880 → 7 911), but nothing says so. 2022–23 refugee registrations look like growth, with no caveat.</span></li>
+      <li><span class="tag m">partly</span><span>Share in a Facebook group. The link works but shows no preview (no OG tags).</span></li>
+    </ul>
+  </div>
+  <div class="persona">
+    <div class="who">Lucie, journalist<small>Regional daily. Depopulation story.</small></div>
+    <ul class="tasks">
+      <li><span class="tag b">no</span><span>Find which obce in the kraj shrank most. There's no ranking, at most 6 lines, and the Excel shows group totals only.</span></li>
+      <li><span class="tag m">partly</span><span>Embed or screenshot a chart. The PNG is unbranded and there's no embed.</span></li>
+    </ul>
+  </div>
+</div>
+
+<h2>The narrative problem</h2>
+<p>Every obec has a different story, and the story also depends on what the user compares it with, so nobody can write the text by hand. My recommendation is to <mark>compute it with rules, not an LLM at page load</mark>. Every sentence must trace back to numbers on the page, and the same page will be read by the mayor and by the mayor's opposition.</p>
+
+<ol class="steps">
+  <li><div><b>Compute facts.</b> A fixed catalogue per theme: current level; change over 5, 10 and 25 years; gap vs each comparison line; rank or percentile in the ORP, kraj and size band; crossovers (65+ now outnumber children); streaks; what drives the change (births − deaths vs migration); and known data breaks inside the window.</div></li>
+  <li><div><b>Score how notable each fact is.</b> Rank by how far it sits from its peers, its size and how recent it is, with a penalty for small counts. Keep the top 3–4, always starting with the current level.</div></li>
+  <li><div><b>Fill Czech templates.</b> One or two templates per fact type, with plural forms (1 / 2–4 / 5+). Below a threshold, say "téměř beze změny" instead of "−0,16 %". Don't decline obec names; keep them in a fixed nominative frame.</div></li>
+  <li><div><b>Guardrails.</b> Below ~1 000 inhabitants, use counts and multi-year sums, never ‰, plus a fixed caveat. Use neutral verbs only (roste, klesá, je vyšší), never lepší/horší. Drop rank facts when a group is missing data. Add caveats automatically for the 2021 census rebasing and the 2022 refugee registrations.</div></li>
+  <li><div><b>Render and reuse.</b> A "Shrnutí" box at the top of each theme, each sentence linked to its chart, plus a copy button that copies the text with a citation. The same facts produce takeaway chart titles, with the neutral label as subtitle.</div></li>
+  <li><div><b>Test on a fixed panel of obce.</b> Tiny, small, mid-size, an ORP town, a statutory city, Praha, and one with missing data. Then read the output with a real starosta before launch.</div></li>
+</ol>
+
+<div class="mock" aria-label="Mock-up of a generated summary box">
+  <div class="mh">Shrnutí · Radešínská Svratka <span class="btn">Zkopírovat text</span></div>
+  <p><span class="s">Obec měla k 31. 12. 2025 celkem 616 obyvatel, o 36 (6 %) více než v roce 2000.</span> <span class="s">ORP Nové Město na Moravě za stejnou dobu ubylo 1,5 % obyvatel.</span></p>
+  <p><span class="s">Děti do 14 let tvoří 18 % obyvatel, víc než v ORP (16 %) i kraji (15 %).</span> <span class="s">Lidí nad 65 let přibylo z 63 na 108.</span></p>
+  <p><span class="s">V obci se rodí 7–8 dětí ročně a zhruba stejně lidí zemře, o růstu tak rozhoduje stěhování.</span></p>
+  <p class="cav">Malá čísla: meziroční výkyvy o několik lidí nejsou trend.</p>
+  <div class="note">Mock-up using real figures from the app. Dotted sentences link to their chart.</div>
+</div>
+<p class="muted">Precedents: the UK's ONS generated a "How your area has changed" Census 2021 article for every local authority; RADAR (PA Media) writes templated local news; Germany's Wegweiser Kommune describes each municipality's demographic type in plain language. An LLM is fine offline for drafting template wording, but should never write per-obec numbers.</p>
+
+<h2>Fix first: trust</h2>
+<div class="scroll"><table>
+<thead><tr><th>Issue</th><th>Why it matters</th></tr></thead>
+<tbody>
+<tr><td class="k"><span class="tag m">major</span> Wrong date</td><td>"Aktualizováno" is the date the page was generated (<code>web/dash/chart.go:73</code>). Anyone citing a chart quotes the wrong date. Show the ČSÚ release date and the data year.</td></tr>
+<tr><td class="k"><span class="tag m">major</span> Defunct obce</td><td>14 merged or abolished obce and 4 military újezdy appear in search; "Česko" counts 6271 instead of 6258. One of the five "Lhota" results can't be told apart.</td></tr>
+<tr><td class="k"><span class="tag m">major</span> Biased group rates</td><td>Events are summed only over obce that have data, but divided by all obce. <code>n_values</code> is never used.</td></tr>
+<tr><td class="k"><span class="tag m">major</span> Blanked years</td><td>One missing value (Rychnov n. Kn. 2024) drops the whole year from the chart, silently.</td></tr>
+<tr><td class="k"><span class="tag m">major</span> Small-obec noise</td><td>Vysoká Lhota (16 inh.) shows +190 ‰ migration. There's no warning, and one tiny neighbour stretches the axis for everyone.</td></tr>
+<tr><td class="k"><span class="tag n">minor</span> Unannotated breaks</td><td>The 2021 census, the 2022 refugees and one-off spikes (NMNM 2009) have no note on the chart.</td></tr>
+</tbody></table></div>
+
+<h2>Missing features, ranked</h2>
+<div class="scroll"><table>
+<thead><tr><th>#</th><th>Feature</th><th>Who needs it</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><b>Generated summary + takeaway titles</b>, with a copy button</td><td>everyone, mayors most</td></tr>
+<tr><td>2</td><td><b>Small-obec mode</b>: counts and multi-year sums, caveat, axis protection</td><td>the ~5 000 obce under 1 000 inh.</td></tr>
+<tr><td>3</td><td><b>Grant-form indicators</b>: births, 0–5 / 80+, index stáří, průměrný věk (data already loaded)</td><td>mayors, development officers</td></tr>
+<tr><td>4</td><td><b>Provenance on exports</b>: branded PNG with dataset and year, definitions, a citation line, OG previews</td><td>analysts, councillors, press</td></tr>
+<tr><td>5</td><td><b>Rankings / outliers</b> per kraj, ORP and size band; later a map</td><td>journalists, councillors</td></tr>
+<tr><td>6</td><td><b>Neighbour suggestions</b> and, later, statistical peer groups</td><td>mayors</td></tr>
+<tr><td>7</td><td><b>Glossary "Jak číst grafy"</b>; visible notes instead of hover tooltips</td><td>mayors</td></tr>
+<tr><td>8</td><td><b>Tidy Excel</b> (a long-format data sheet, group members listed) and <b>API / bulk download</b></td><td>analysts, researchers</td></tr>
+<tr><td>9</td><td><b>Council one-pager / PDF</b> per obec</td><td>mayors, zastupitelstvo</td></tr>
+</tbody></table></div>
+
+<h2>Where to expand</h2>
+<div class="callout"><b>Cheapest win:</b> <code>FIN01A</code> (municipal finance), <code>RES*</code> (business register) and <code>REGUAP</code> (unemployment, housing, land use) are <mark>already loaded in the database</mark>, and three of them already appear as Excel sheets. They need dashboards, not ingestion.</div>
+
+<div class="scroll"><table>
+<thead><tr><th>Theme</th><th>Why a mayor cares / key indicators</th><th>Source</th><th>Effort</th></tr></thead>
+<tbody>
+<tr><td><b>Finance & debt</b></td><td>Core council decision. Revenue per capita, operating balance, debt vs the 60 % rule, grants share, and a financial-health traffic light like Slovakia's INEKO or Austria's KDZ.</td><td>MF Monitor, FIN01A</td><td class="feas">easy–med</td></tr>
+<tr><td><b>Housing & development</b></td><td>Top-3 issue. Dwellings built per 1 000, vacancy, permits, land-use change.</td><td>ČSÚ, SLDB 2021, ČÚZK</td><td class="feas">easy</td></tr>
+<tr><td><b>Labour market</b></td><td>Unemployment share, long-term job seekers, seekers per vacancy.</td><td>ČSÚ to 2024; MPSV since 2025 (check obec level)</td><td class="feas">easy–med</td></tr>
+<tr><td><b>MŠ / ZŠ capacity</b></td><td>The biggest operating cost. Places vs children, using births and projections already in hand.</td><td>MŠMT rejstřík, ČŠI</td><td class="feas">medium</td></tr>
+<tr><td><b>Waste, land, air</b></td><td>The sorting rate decides the landfill-fee discount, which is real money. Also kg per capita and cost per capita.</td><td>ISOH, Monitor, ČHMÚ</td><td class="feas">medium</td></tr>
+<tr><td><b>Social situation & debt</b></td><td>ISV, exekuce, benefits, social-service capacity.</td><td>MMR, EKČR (okres only), MPSV</td><td class="feas">med–hard</td></tr>
+<tr><td><b>Health access</b></td><td>GPs, dentists and paediatricians per 1 000; distance to the nearest.</td><td>NRPZS</td><td class="feas">medium</td></tr>
+<tr><td><b>Elections</b></td><td>Turnout vs peers, candidates per seat, women elected.</td><td>ČSÚ volby (VOL* configured)</td><td class="feas">easy</td></tr>
+<tr><td><b>Safety</b></td><td>Crimes per 1 000 by type (3-year sums), injury accidents.</td><td>Policie ČR, CDV</td><td class="feas">medium</td></tr>
+<tr><td><b>Economy & tourism</b></td><td>Businesses per 1 000, new vs closed firms, beds, overnight stays.</td><td>RES (loaded), ČSÚ</td><td class="feas">easy</td></tr>
+<tr><td><b>Grants & procurement</b></td><td>"How much do similar obce get?" Grants per capita over 5 years.</td><td>CEDR, ISVZ, Hlídač státu</td><td class="feas">medium</td></tr>
+<tr><td><b>Transport & broadband</b></td><td>Out-commuting, public-transport links to the ORP centre, ≥100 Mbit coverage.</td><td>SLDB, CIS JŘ, ČTÚ</td><td class="feas">mixed</td></tr>
+</tbody></table></div>
+<p><b>Spec corrections:</b> the bailiffs' chamber (EKČR) does not publish per-obec distraint data; it goes down to kraj or okres only, and Mapa zadlužení to ORP. The social exclusion index's latest edition is 2023, and its continuation is uncertain. Where a figure covers the whole ORP, label it that way.</p>
+
+<h2>What others do well</h2>
+<div class="tools">
+  <div><b>Kolada · Sweden</b><span>Topic-specific "similar municipalities", quartile traffic lights, open API.</span></div>
+  <div><b>KOSTRA · Norway</b><span>Official peer groups; Kommunebarometeret ranking used in budget debates.</span></div>
+  <div><b>Waarstaatjegemeente · NL</b><span>Theme dashboards, "truly comparable" benchmark, local survey data.</span></div>
+  <div><b>LG Inform · UK</b><span>Ready-made council reports, CIPFA nearest neighbours, report builder.</span></div>
+  <div><b>Wegweiser Kommune · DE</b><span>Plain-language demographic types, projections to 2040, PDF reports.</span></div>
+  <div><b>SMUP + BDL · Poland</b><span>~1 000 public-service indicators, including cost per resident.</span></div>
+  <div><b>INEKO · Slovakia</b><span>Budgets plus a −3…+3 financial-health score for every obec.</span></div>
+  <div><b>KDZ offener Haushalt · AT</b><span>Interactive budgets with a traffic-light quick test.</span></div>
+  <div><b>CZ peers</b><span>ČSÚ MOS, RISY, Monitor MF, Obce v datech and Index prosperity (both at ORP level), Hlídač státu. rozpocetobce.cz is dead.</span></div>
+</div>
+<p class="muted">A pattern worth heeding: the UK Oflog explorer, the ASZ and rozpocetobce.cz all disappeared. Archive source snapshots, and don't depend on a single political sponsor.</p>
+
+<h2>Suggested order</h2>
+<ol class="steps">
+  <li><div><b>Trust fixes</b>: release date, defunct obce, n_values, blanked years.</div></li>
+  <li><div><b>Narrative</b> for Demografie, with small-obec mode and plain-language explanations.</div></li>
+  <li><div><b>Indicators already loaded</b>: births, 0–5 / 80+, index stáří, průměrný věk.</div></li>
+  <li><div><b>Provenance</b>: branded PNGs, definitions, citation, OG previews.</div></li>
+  <li><div><b>Rankings and neighbour suggestions.</b></div></li>
+  <li><div><b>New themes from loaded data</b>: Nezaměstnanost, Bydlení & půda, Rozpočet, Ekonomika.</div></li>
+  <li><div><b>Tidy Excel, API</b>, then peer groups, an overview page and the council PDF.</div></li>
+</ol>
+
+<footer>Obce v kostce · review of the web app at commit 9337aff + local changes · 1. 12. 2026</footer>
+</div>
